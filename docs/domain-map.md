@@ -1,0 +1,86 @@
+# Domain map
+
+One folder per domain in `apps/api/src/modules`. Owners are listed in [team](team.md).
+
+| Domain | Folder | Owns these tables | Other domains use it through |
+| --- | --- | --- | --- |
+| Identity | `identity` | users, user_roles, sessions, sso_connections | `IdentityService` |
+| Companies | `companies` | companies, company_settings, holiday_calendars, public_holidays | `CompaniesService`, `CalendarService` |
+| Org structure | `org` | departments, positions, hr_partner_departments | `OrgService` |
+| Employee records | `people` | employees, job_assignments, manager_assignments, compensation_records, compensation_changes, bank_accounts | `PeopleService`, `CompensationService`, `ReportingLineService` |
+| Lifecycle | `lifecycle` | checklist_templates, checklists, checklist_tasks, documents | `LifecycleService` |
+| Time | `time` | timesheets, timesheet_entries, overtime_policies | `TimeService` |
+| Time off | `leave` | leave_types, leave_policies, leave_requests, leave_ledger | `LeaveService` |
+| Approvals | `approvals` | approval_policies, approval_requests, approval_steps, approval_delegations | `ApprovalsService` |
+| Payroll | `payroll` | pay_schedules, pay_periods, payroll_runs, payroll_run_batches, payslips, bank_files, arrears | `PayrollService` |
+| Benefits | `benefits` | benefit_plans, enrolment_windows, benefit_enrolments | `BenefitsService` |
+| Reporting | `reporting` | report_exports, payroll_cost_monthly | `ReportingService` |
+| Audit | `audit` | audit_log | `AuditService` |
+| Notifications | `notifications` | notifications, notification_preferences | events only |
+| Integrations | `integrations` | accounting_connections, webhook_deliveries | events only |
+| Public API | `public-api` | api_keys | HTTP only |
+
+Access checks, the outbox, logging and rate limiting are platform code, not a domain.
+
+## Who depends on whom
+
+```mermaid
+flowchart BT
+  companies --> platform
+  identity --> companies
+  org --> companies
+  people --> org
+  people --> identity
+  approvals --> people
+  time --> people
+  time --> approvals
+  leave --> people
+  leave --> approvals
+  benefits --> people
+  lifecycle --> people
+  payroll --> people
+  payroll --> time
+  payroll --> leave
+  payroll --> benefits
+  payroll --> approvals
+  reporting --> payroll
+  reporting --> people
+  integrations -. events .-> payroll
+  notifications -. events .-> approvals
+```
+
+`people` proposes compensation changes through `approvals`, and `approvals` needs reporting
+lines from `people`. We break the circle with events: `people` starts a chain through the
+approvals service, and learns the outcome from `approval.completed`.
+
+## Domain events
+
+Payloads carry IDs, never copies of records, and **never an amount**.
+
+| Event | Published by | Consumed by |
+| --- | --- | --- |
+| `employee.hired` | people | lifecycle, leave, notifications |
+| `employee.terminated` | people | lifecycle, leave, benefits, identity |
+| `job.changed` | people | reporting |
+| `compensation.changed` | people | payroll, reporting |
+| `approval.requested` | approvals | notifications |
+| `approval.completed` | approvals | people, time, leave, payroll, notifications |
+| `timesheet.approved` | time | payroll |
+| `leave.approved`, `leave.cancelled` | leave | payroll, notifications |
+| `enrolment.changed` | benefits | payroll |
+| `payroll.run_finalised` | payroll | integrations, notifications, reporting |
+
+## Shared words
+
+| Word | Meaning here |
+| --- | --- |
+| Company | The tenant. Every row belongs to one, except system administrators |
+| User | Someone who can sign in. Usually linked to one employee record |
+| Employee | A person employed by a company, past, present or future |
+| Effective date | The day a fact starts being true. Not the day it was typed in |
+| Reporting line | Everyone below a manager, directly or through other managers, on a given day |
+| Approval chain | Ordered steps that a request passes through |
+| Run | One calculation of pay for one schedule and period |
+| Payslip | The result of a run for one employee. Never edited after the run is finalised |
+| Correction | A later run that pays or recovers a difference |
+| Minor unit | The smallest unit of a currency. All amounts are whole numbers of these |

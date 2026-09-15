@@ -1,0 +1,263 @@
+# Payroll specification
+
+**The rules here are invented.** They are called the Common Payroll Scheme and describe no
+real country's tax law. Do not "correct" them to match one.
+
+The examples at the end are also data, in [worked-examples.json](worked-examples.json).
+The tests of `packages/payroll-calc` run every one of them. If you change a rule, change
+the rule here, the example and the code in one pull request.
+
+## Words
+
+| Word | Meaning |
+| --- | --- |
+| Period | The days a payslip covers, `[start, end)`. Monthly or fortnightly |
+| `P` | Periods per year: 12 for monthly, 26 for fortnightly |
+| Working day | Monday to Friday. Public holidays count, because they are paid |
+| `N` | Working days in the whole period |
+| Segment | A stretch of the period in which pay does not change |
+| Line | One earning, deduction or employer cost on a payslip |
+
+## Rounding
+
+- All arithmetic uses whole minor units, basis points and minutes.
+- A line is calculated in one go, multiplying first and dividing once.
+- The result is rounded to the nearest minor unit, and exactly half goes **away from zero**.
+- Totals add up rounded lines. Nothing is rounded twice.
+
+## Step 1: Split the period
+
+Cut the period wherever employment starts or ends, or a compensation record starts. Each
+piece is a segment, with one rate. A day belongs to the segment that contains it under the
+[half-open rule](../data-model.md#effective-dating).
+
+## Step 2: Earnings
+
+For each segment:
+
+| Line | Who | Amount |
+| --- | --- | --- |
+| `SALARY` | Salaried | `annual salary × working days in segment ÷ (P × N)` |
+| `UNPAID_LEAVE` | Salaried | `−annual salary × unpaid working days ÷ (P × N)` |
+| `HOURS` | Hourly | `hourly rate × approved minutes ÷ 60` |
+| `OVERTIME` | Eligible | `hourly rate × overtime minutes ÷ 60 × 1.5` |
+| `REST_DAY` | Eligible | `hourly rate × rest-day minutes ÷ 60 × 2` |
+
+- For salaried people, the hourly rate is `annual salary ÷ 2080`. It is not rounded on the
+  way: put it into the formula as a fraction.
+- Only **approved** time and leave count. What is approved after the preview goes into the
+  next run.
+- One-off earnings such as `BONUS` and `CORRECTION` are added as they are. They are taxable
+  and not pensionable.
+
+**Gross** is the sum of the earning lines.
+
+## Step 3: Deductions
+
+Deductions are taken in this order. Each takes at most the pay that is left, so net pay is
+never below zero.
+
+| # | Line | Amount | If there is not enough pay |
+| --- | --- | --- | --- |
+| 1 | `PENSION` | `pensionable pay × chosen rate`. Pensionable pay leaves out one-offs and stops at 90,000 a year | Reduced |
+| 2 | `SOLIDARITY` | `3.5% × gross`, on at most 72,000 a year | Reduced |
+| 3 | Pre-tax benefits | Fixed amount per period | The rest becomes arrears |
+| 4 | `INCOME_LEVY` | See below | Reduced |
+| 5 | `ARREARS` | What earlier periods could not take | The rest stays in arrears |
+| 6 | Post-tax benefits | Fixed amount per period | The rest becomes arrears |
+
+A yearly ceiling is divided by `P` and rounded. The pension rate is chosen by the employee,
+from 0% to 15%, and starts at 5%.
+
+If gross is below zero, net is zero and the missing amount becomes arrears.
+
+### Income levy
+
+`taxable = gross − pension − pre-tax benefits`
+
+Work out the levy on a full year of the same pay, then take one period's share. This is
+done as one calculation with one rounding:
+
+`levy = levy on (taxable × P) ÷ P`
+
+| Yearly taxable pay | Category A | Category B | Category C |
+| --- | --- | --- | --- |
+| First band | 0% up to 12,000 | 0% up to 15,000 | none |
+| Up to 42,000 | 18% | 18% | 18% from the first unit |
+| Up to 96,000 | 29% | 29% | 29% |
+| Above 96,000 | 38% | 38% | 38% |
+
+A is the standard category. B is for people who support someone else. C is for a second job.
+Each period stands alone. There is no yearly reconciliation.
+
+## Step 4: Employer costs
+
+These are not taken from the employee. They appear on the payslip and in payroll cost.
+
+| Line | Amount |
+| --- | --- |
+| `EMPLOYER_PENSION` | `pensionable pay × chosen rate`, matched up to 4% |
+| `EMPLOYER_SOLIDARITY` | `5.25% × gross`, with no ceiling |
+
+**Payroll cost** is gross plus employer costs.
+
+## Step 5: Checks before a run can be approved
+
+- `net = gross − deductions` on every payslip, and net is not below zero.
+- Run totals equal the sum of the payslips.
+- The bank file total equals the sum of net pay, with one payment per employee.
+- Nobody appears twice, and nobody employed in the period is missing without a reason.
+
+## Corrections
+
+A finalised payslip is never changed. When something in a paid period turns out to have
+been different, the next run includes the difference:
+
+1. Calculate the old period again with what is known today.
+2. Subtract what was already paid for that period, line by line, including earlier corrections.
+3. Pay or recover the differences as a payslip of type `correction` for the old period.
+
+The old period's own rules and bands apply. A negative total becomes arrears.
+
+**Example.** The employee in the first worked example turns out to have had a salary of
+57,000, not 54,000, for the whole of October.
+
+| Line | Paid | Should be | Difference |
+| --- | ---: | ---: | ---: |
+| `SALARY` | 4,500.00 | 4,750.00 | 250.00 |
+| `PENSION` | 225.00 | 237.50 | 12.50 |
+| `SOLIDARITY` | 157.50 | 166.25 | 8.75 |
+| `INCOME_LEVY` | 674.75 | 743.63 | 68.88 |
+| **Net** | **3,442.75** | **3,602.62** | **159.87** |
+
+## Worked examples
+
+October 2026 has 22 working days. Amounts are in whole units with two decimals.
+
+### Example 1: A full month on salary
+
+Monthly, category A, pension 5%. Salary 54,000.00 for the whole period.
+
+Levy: 4,275.00 × 12 = 51,300 a year. That is 30,000 at 18% and 9,300 at 29%, or 8,097 a year and 674.75 a month.
+
+| Line | Amount |
+| --- | ---: |
+| `SALARY` | 4,500.00 |
+| **Gross** | **4,500.00** |
+| `PENSION` | -225.00 |
+| `SOLIDARITY` | -157.50 |
+| `INCOME_LEVY` | -674.75 |
+| **Net** | **3,442.75** |
+| `EMPLOYER_PENSION` | 180.00 |
+| `EMPLOYER_SOLIDARITY` | 236.25 |
+
+### Example 2: A raise that takes effect mid-period
+
+Monthly, category A, pension 5%. Salary 60,000.00 from 1 October to 14 October, both included. Salary 66,000.00 from 15 October to 31 October, both included.
+
+The new rate applies **from** 15 October. The 14th is the last day at the old rate, so the segments have 10 and 12 working days.
+
+| Line | Amount |
+| --- | ---: |
+| `SALARY` | 2,272.73 |
+| `SALARY` | 3,000.00 |
+| **Gross** | **5,272.73** |
+| `PENSION` | -263.64 |
+| `SOLIDARITY` | -184.55 |
+| `INCOME_LEVY` | -887.64 |
+| **Net** | **3,936.90** |
+| `EMPLOYER_PENSION` | 210.91 |
+| `EMPLOYER_SOLIDARITY` | 276.82 |
+
+### Example 3: A joiner in levy category C
+
+Monthly, category C, pension 3%. Salary 31,500.00 from 19 October to 31 October, both included.
+
+Started on Monday 19 October, so 10 of 22 working days. The employer matches the full 3%, because that is below 4%.
+
+| Line | Amount |
+| --- | ---: |
+| `SALARY` | 1,193.18 |
+| **Gross** | **1,193.18** |
+| `PENSION` | -35.80 |
+| `SOLIDARITY` | -41.76 |
+| `INCOME_LEVY` | -208.33 |
+| **Net** | **907.29** |
+| `EMPLOYER_PENSION` | 35.80 |
+| `EMPLOYER_SOLIDARITY` | 62.64 |
+
+### Example 4: Hourly pay with overtime and rest-day work
+
+Fortnightly, 5 October to 18 October, category B, pension 5%. 18.75 an hour for the whole period.
+
+80 hours, 5 hours 45 minutes of overtime and 4 hours on a rest day. Overtime is 18.75 × 5.75 × 1.5 = 161.71875, which rounds to 161.72.
+
+| Line | Amount |
+| --- | ---: |
+| `HOURS` | 1,500.00 |
+| `OVERTIME` | 161.72 |
+| `REST_DAY` | 150.00 |
+| **Gross** | **1,811.72** |
+| `PENSION` | -90.59 |
+| `SOLIDARITY` | -63.41 |
+| `INCOME_LEVY` | -217.59 |
+| **Net** | **1,440.13** |
+| `EMPLOYER_PENSION` | 72.47 |
+| `EMPLOYER_SOLIDARITY` | 95.12 |
+
+### Example 5: A high earner with a bonus, above both ceilings
+
+Monthly, category A, pension 8%. Salary 132,000.00 for the whole period.
+
+Pensionable pay stops at 90,000 ÷ 12 = 7,500.00. Solidarity stops at 72,000 ÷ 12 = 6,000.00. The bonus is taxed but not pensionable.
+
+| Line | Amount |
+| --- | ---: |
+| `SALARY` | 11,000.00 |
+| `BONUS` | 5,000.00 |
+| **Gross** | **16,000.00** |
+| `PENSION` | -600.00 |
+| `SOLIDARITY` | -210.00 |
+| `INCOME_LEVY` | -4,567.00 |
+| **Net** | **10,623.00** |
+| `EMPLOYER_PENSION` | 300.00 |
+| `EMPLOYER_SOLIDARITY` | 840.00 |
+
+### Example 6: Unpaid leave with pre-tax and post-tax benefits
+
+Monthly, category A, pension 5%. Salary 48,000.00 for the whole period, 3 unpaid days.
+
+Unpaid leave is its own negative line, so the payslip shows what happened. Health is taken before the levy, the gym after it.
+
+| Line | Amount |
+| --- | ---: |
+| `SALARY` | 4,000.00 |
+| `UNPAID_LEAVE` | -545.45 |
+| **Gross** | **3,454.55** |
+| `PENSION` | -172.73 |
+| `SOLIDARITY` | -120.91 |
+| `BENEFIT_HEALTH` | -145.00 |
+| `INCOME_LEVY` | -384.63 |
+| `BENEFIT_GYM` | -32.50 |
+| **Net** | **2,598.78** |
+| `EMPLOYER_PENSION` | 138.18 |
+| `EMPLOYER_SOLIDARITY` | 181.36 |
+
+### Example 7: Deductions larger than the pay available
+
+Monthly, category A, pension 5%. Salary 36,000.00 from 30 October to 31 October, both included.
+
+Started on Friday 30 October, so 1 of 22 working days. Taxable pay falls in the 0% band. 34.77 is left for life cover, and the missing 25.23 is carried forward.
+
+| Line | Amount |
+| --- | ---: |
+| `SALARY` | 136.36 |
+| **Gross** | **136.36** |
+| `PENSION` | -6.82 |
+| `SOLIDARITY` | -4.77 |
+| `BENEFIT_HEALTH` | -90.00 |
+| `BENEFIT_LIFE` | -34.77 |
+| **Net** | **0.00** |
+| `EMPLOYER_PENSION` | 5.45 |
+| `EMPLOYER_SOLIDARITY` | 7.16 |
+| **Carried forward as arrears** | **25.23** |

@@ -1,0 +1,102 @@
+# Permissions
+
+The matrix below is also data, in `packages/permissions`. A test reads this file and fails
+if the two disagree, so change them together. The reasoning is in
+[ADR 7](adr/0007-access-control.md).
+
+## How to read it
+
+A cell says **whose** records the role may act on.
+
+| Scope | Whose records |
+| --- | --- |
+| `self` | The person's own |
+| `line` | Their reporting line today: direct and indirect reports. Not themselves |
+| `dept` | Employees whose current department is one the HR partner is assigned to, or below it |
+| `company` | Everyone in the same company |
+| `all` | Every company |
+| `-` | Nobody |
+
+- A person can hold several roles. They get the union of the scopes.
+- Everyone with an employee record is an **employee**. Someone is a **manager** while at
+  least one person reports to them. Both are derived, never assigned.
+- **HR partner**, **payroll admin**, **company admin** and **system admin** are assigned.
+- No scope except `all` ever reaches into another company.
+
+## Matrix
+
+| Permission | Employee | Manager | HR partner | Payroll admin | Company admin | System admin |
+| --- | --- | --- | --- | --- | --- | --- |
+| `company.read` | company | company | company | company | company | all |
+| `company.update` | - | - | - | - | company | all |
+| `company.create` | - | - | - | - | - | all |
+| `user.read` | - | - | - | - | company | all |
+| `user.assign_role` | - | - | - | - | company | all |
+| `org.read` | company | company | company | company | company | - |
+| `org.update` | - | - | dept | - | company | - |
+| `employee.read` | company | company | company | company | company | - |
+| `employee.read_private` | self | - | dept | company | company | - |
+| `employee.update` | - | - | dept | - | company | - |
+| `employee.hire` | - | - | dept | - | company | - |
+| `employee.terminate` | - | - | dept | - | company | - |
+| `compensation.read` | self | line | dept | company | - | - |
+| `compensation.propose` | - | line | dept | - | - | - |
+| `bank_account.read` | self | - | - | company | - | - |
+| `bank_account.update` | self | - | - | company | - | - |
+| `checklist.read` | self | line | dept | - | company | - |
+| `checklist.update` | self | line | dept | - | company | - |
+| `document.read` | self | - | dept | - | company | - |
+| `document.upload` | self | - | dept | - | company | - |
+| `timesheet.read` | self | line | dept | company | - | - |
+| `timesheet.submit` | self | - | - | - | - | - |
+| `leave.read` | self | line | dept | company | - | - |
+| `leave.request` | self | - | - | - | - | - |
+| `leave.adjust` | - | - | dept | - | - | - |
+| `leave_policy.update` | - | - | - | - | company | - |
+| `approval_policy.update` | - | - | - | - | company | - |
+| `pay_schedule.update` | - | - | - | company | - | - |
+| `payroll.read` | - | - | - | company | - | - |
+| `payroll.run` | - | - | - | company | - | - |
+| `payslip.read` | self | - | - | company | - | - |
+| `benefit_plan.read` | company | company | company | company | company | - |
+| `benefit_plan.update` | - | - | - | - | company | - |
+| `enrolment.read` | self | - | dept | company | - | - |
+| `enrolment.update` | self | - | - | - | - | - |
+| `report.headcount` | - | line | dept | company | company | - |
+| `report.turnover` | - | - | dept | - | company | - |
+| `report.payroll_cost` | - | - | - | company | company | - |
+| `audit.read` | - | - | - | - | company | all |
+| `api_key.manage` | - | - | - | - | company | - |
+| `integration.manage` | - | - | - | company | company | - |
+
+## Salary visibility
+
+Being able to open someone's profile does not include their pay. These are the only people
+who can see what a named employee earns:
+
+| Who | Whose pay | Notes |
+| --- | --- | --- |
+| The employee | Their own | Full history and payslips |
+| A manager | Their reporting line, direct and indirect | Current pay and history, not payslips. Stops the day the person leaves the line |
+| An HR partner | Assigned departments and those below | Current pay and history, not payslips |
+| A payroll admin | Everyone in the company | Including payslips |
+| A company admin | Nobody | Sees payroll cost as totals only |
+| A system admin | Nobody | Supports the platform, not the people in it |
+
+Rules that apply everywhere pay appears:
+
+1. **Every place counts.** Lists, search, exports, reports, notifications, approval
+   summaries, the public API and logs follow the same rule as the profile page.
+2. **Leave it out.** When the caller may not see pay, the field is absent from the response.
+   It is not `null`, zero, or hidden by the web app.
+3. **Totals can identify people.** A payroll cost total for fewer than five people is shown
+   as "fewer than 5" to anyone who could not see those salaries one by one.
+4. **Being an approver** of a pay change shows the amounts in that request, for as long as
+   the step is waiting for them. It opens nothing else.
+5. **Never in logs, job payloads, URLs or error messages.**
+
+## Approvals
+
+Deciding on a request is not in the matrix, because it does not come from a role. Only the
+person a step is assigned to, or their active delegate, may decide it. **Nobody decides on
+their own request**, whatever their role, including through a delegation.

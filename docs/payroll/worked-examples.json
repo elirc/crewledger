@@ -1,0 +1,487 @@
+[
+  {
+    "id": "full-month",
+    "title": "A full month on salary",
+    "input": {
+      "frequency": "monthly",
+      "period": {
+        "start": "2026-10-01",
+        "end": "2026-11-01"
+      },
+      "category": "A",
+      "pensionBps": 500,
+      "segments": [
+        {
+          "from": "2026-10-01",
+          "to": "2026-11-01",
+          "annualSalary": 5400000
+        }
+      ]
+    },
+    "expected": {
+      "gross": 450000,
+      "taxable": 427500,
+      "net": 344275,
+      "arrearsOut": 0,
+      "lines": [
+        {
+          "kind": "earning",
+          "code": "SALARY",
+          "amount": 450000
+        },
+        {
+          "kind": "deduction",
+          "code": "PENSION",
+          "amount": 22500
+        },
+        {
+          "kind": "deduction",
+          "code": "SOLIDARITY",
+          "amount": 15750
+        },
+        {
+          "kind": "deduction",
+          "code": "INCOME_LEVY",
+          "amount": 67475
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_PENSION",
+          "amount": 18000
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_SOLIDARITY",
+          "amount": 23625
+        }
+      ]
+    }
+  },
+  {
+    "id": "mid-month-raise",
+    "title": "A raise that takes effect mid-period",
+    "input": {
+      "frequency": "monthly",
+      "period": {
+        "start": "2026-10-01",
+        "end": "2026-11-01"
+      },
+      "category": "A",
+      "pensionBps": 500,
+      "segments": [
+        {
+          "from": "2026-10-01",
+          "to": "2026-10-15",
+          "annualSalary": 6000000
+        },
+        {
+          "from": "2026-10-15",
+          "to": "2026-11-01",
+          "annualSalary": 6600000
+        }
+      ]
+    },
+    "expected": {
+      "gross": 527273,
+      "taxable": 500909,
+      "net": 393690,
+      "arrearsOut": 0,
+      "lines": [
+        {
+          "kind": "earning",
+          "code": "SALARY",
+          "amount": 227273
+        },
+        {
+          "kind": "earning",
+          "code": "SALARY",
+          "amount": 300000
+        },
+        {
+          "kind": "deduction",
+          "code": "PENSION",
+          "amount": 26364
+        },
+        {
+          "kind": "deduction",
+          "code": "SOLIDARITY",
+          "amount": 18455
+        },
+        {
+          "kind": "deduction",
+          "code": "INCOME_LEVY",
+          "amount": 88764
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_PENSION",
+          "amount": 21091
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_SOLIDARITY",
+          "amount": 27682
+        }
+      ]
+    }
+  },
+  {
+    "id": "mid-month-joiner",
+    "title": "A joiner in levy category C",
+    "input": {
+      "frequency": "monthly",
+      "period": {
+        "start": "2026-10-01",
+        "end": "2026-11-01"
+      },
+      "category": "C",
+      "pensionBps": 300,
+      "segments": [
+        {
+          "from": "2026-10-19",
+          "to": "2026-11-01",
+          "annualSalary": 3150000
+        }
+      ]
+    },
+    "expected": {
+      "gross": 119318,
+      "taxable": 115738,
+      "net": 90729,
+      "arrearsOut": 0,
+      "lines": [
+        {
+          "kind": "earning",
+          "code": "SALARY",
+          "amount": 119318
+        },
+        {
+          "kind": "deduction",
+          "code": "PENSION",
+          "amount": 3580
+        },
+        {
+          "kind": "deduction",
+          "code": "SOLIDARITY",
+          "amount": 4176
+        },
+        {
+          "kind": "deduction",
+          "code": "INCOME_LEVY",
+          "amount": 20833
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_PENSION",
+          "amount": 3580
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_SOLIDARITY",
+          "amount": 6264
+        }
+      ]
+    }
+  },
+  {
+    "id": "hourly-overtime",
+    "title": "Hourly pay with overtime and rest-day work",
+    "input": {
+      "frequency": "fortnightly",
+      "period": {
+        "start": "2026-10-05",
+        "end": "2026-10-19"
+      },
+      "category": "B",
+      "pensionBps": 500,
+      "segments": [
+        {
+          "from": "2026-10-05",
+          "to": "2026-10-19",
+          "hourlyRate": 1875,
+          "regularMinutes": 4800,
+          "overtimeMinutes": 345,
+          "restDayMinutes": 240
+        }
+      ]
+    },
+    "expected": {
+      "gross": 181172,
+      "taxable": 172113,
+      "net": 144013,
+      "arrearsOut": 0,
+      "lines": [
+        {
+          "kind": "earning",
+          "code": "HOURS",
+          "amount": 150000
+        },
+        {
+          "kind": "earning",
+          "code": "OVERTIME",
+          "amount": 16172
+        },
+        {
+          "kind": "earning",
+          "code": "REST_DAY",
+          "amount": 15000
+        },
+        {
+          "kind": "deduction",
+          "code": "PENSION",
+          "amount": 9059
+        },
+        {
+          "kind": "deduction",
+          "code": "SOLIDARITY",
+          "amount": 6341
+        },
+        {
+          "kind": "deduction",
+          "code": "INCOME_LEVY",
+          "amount": 21759
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_PENSION",
+          "amount": 7247
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_SOLIDARITY",
+          "amount": 9512
+        }
+      ]
+    }
+  },
+  {
+    "id": "high-earner-bonus",
+    "title": "A high earner with a bonus, above both ceilings",
+    "input": {
+      "frequency": "monthly",
+      "period": {
+        "start": "2026-10-01",
+        "end": "2026-11-01"
+      },
+      "category": "A",
+      "pensionBps": 800,
+      "segments": [
+        {
+          "from": "2026-10-01",
+          "to": "2026-11-01",
+          "annualSalary": 13200000
+        }
+      ],
+      "oneOffs": [
+        {
+          "code": "BONUS",
+          "amount": 500000
+        }
+      ]
+    },
+    "expected": {
+      "gross": 1600000,
+      "taxable": 1540000,
+      "net": 1062300,
+      "arrearsOut": 0,
+      "lines": [
+        {
+          "kind": "earning",
+          "code": "SALARY",
+          "amount": 1100000
+        },
+        {
+          "kind": "earning",
+          "code": "BONUS",
+          "amount": 500000
+        },
+        {
+          "kind": "deduction",
+          "code": "PENSION",
+          "amount": 60000
+        },
+        {
+          "kind": "deduction",
+          "code": "SOLIDARITY",
+          "amount": 21000
+        },
+        {
+          "kind": "deduction",
+          "code": "INCOME_LEVY",
+          "amount": 456700
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_PENSION",
+          "amount": 30000
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_SOLIDARITY",
+          "amount": 84000
+        }
+      ]
+    }
+  },
+  {
+    "id": "unpaid-leave-benefits",
+    "title": "Unpaid leave with pre-tax and post-tax benefits",
+    "input": {
+      "frequency": "monthly",
+      "period": {
+        "start": "2026-10-01",
+        "end": "2026-11-01"
+      },
+      "category": "A",
+      "pensionBps": 500,
+      "segments": [
+        {
+          "from": "2026-10-01",
+          "to": "2026-11-01",
+          "annualSalary": 4800000,
+          "unpaidDays": 3
+        }
+      ],
+      "preTax": [
+        {
+          "code": "BENEFIT_HEALTH",
+          "amount": 14500
+        }
+      ],
+      "postTax": [
+        {
+          "code": "BENEFIT_GYM",
+          "amount": 3250
+        }
+      ]
+    },
+    "expected": {
+      "gross": 345455,
+      "taxable": 313682,
+      "net": 259878,
+      "arrearsOut": 0,
+      "lines": [
+        {
+          "kind": "earning",
+          "code": "SALARY",
+          "amount": 400000
+        },
+        {
+          "kind": "earning",
+          "code": "UNPAID_LEAVE",
+          "amount": -54545
+        },
+        {
+          "kind": "deduction",
+          "code": "PENSION",
+          "amount": 17273
+        },
+        {
+          "kind": "deduction",
+          "code": "SOLIDARITY",
+          "amount": 12091
+        },
+        {
+          "kind": "deduction",
+          "code": "BENEFIT_HEALTH",
+          "amount": 14500
+        },
+        {
+          "kind": "deduction",
+          "code": "INCOME_LEVY",
+          "amount": 38463
+        },
+        {
+          "kind": "deduction",
+          "code": "BENEFIT_GYM",
+          "amount": 3250
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_PENSION",
+          "amount": 13818
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_SOLIDARITY",
+          "amount": 18136
+        }
+      ]
+    }
+  },
+  {
+    "id": "arrears",
+    "title": "Deductions larger than the pay available",
+    "input": {
+      "frequency": "monthly",
+      "period": {
+        "start": "2026-10-01",
+        "end": "2026-11-01"
+      },
+      "category": "A",
+      "pensionBps": 500,
+      "segments": [
+        {
+          "from": "2026-10-30",
+          "to": "2026-11-01",
+          "annualSalary": 3600000
+        }
+      ],
+      "preTax": [
+        {
+          "code": "BENEFIT_HEALTH",
+          "amount": 9000
+        }
+      ],
+      "postTax": [
+        {
+          "code": "BENEFIT_LIFE",
+          "amount": 6000
+        }
+      ]
+    },
+    "expected": {
+      "gross": 13636,
+      "taxable": 3954,
+      "net": 0,
+      "arrearsOut": 2523,
+      "lines": [
+        {
+          "kind": "earning",
+          "code": "SALARY",
+          "amount": 13636
+        },
+        {
+          "kind": "deduction",
+          "code": "PENSION",
+          "amount": 682
+        },
+        {
+          "kind": "deduction",
+          "code": "SOLIDARITY",
+          "amount": 477
+        },
+        {
+          "kind": "deduction",
+          "code": "BENEFIT_HEALTH",
+          "amount": 9000
+        },
+        {
+          "kind": "deduction",
+          "code": "BENEFIT_LIFE",
+          "amount": 3477
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_PENSION",
+          "amount": 545
+        },
+        {
+          "kind": "employer",
+          "code": "EMPLOYER_SOLIDARITY",
+          "amount": 716
+        }
+      ]
+    }
+  }
+]

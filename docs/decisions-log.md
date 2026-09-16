@@ -1,0 +1,18 @@
+# Decisions log
+
+Smaller calls that did not need an [ADR](adr/README.md). Newest last. If one turns out
+to be wrong, add a new entry and leave the old one in place.
+
+| # | Decision | Why |
+| --- | --- | --- |
+| D1 | Pin TypeScript to 5.9.3 | ts-jest and typescript-eslint reject TypeScript 7 |
+| D2 | Pin `prisma` and `@prisma/client` to 7.10.1 | The newest CLI and client are on different majors, so the default install does not match |
+| D3 | NestJS 11 instead of 12, React Router 7 instead of 8 | NestJS 12 ships only ES modules, which Jest supports behind an experimental flag. React Router 8 needs a newer Node |
+| D4 | Rebase merges only | Squashing on GitHub replaces the commit author with the account that opened the PR, and `git blame` would lose the engineer |
+| D5 | Commit author dates follow the simulated sprint calendar | `git log` and `git blame` then read as a project with history. GitHub's own timestamps stay real |
+| D6 | CI proves that Compose works from a clean clone, on every PR | The build machine has no Docker. GitHub's runners do |
+| D7 | Non-default local ports | 5432, 6379 and 3000 are usually taken on a developer's machine |
+| D8 | No fake `@handles` in `CODEOWNERS` | They would be invalid, or would point at real strangers |
+| D9 | `main` requires a PR and passing CI. The required approval count is 0 during the team build and 1 from handover | Every PR is opened from one GitHub account, and GitHub does not let an account approve its own PR. Each PR still gets a written review from a different engineer before it is merged |
+| D10 | One currency per company, two decimal places | Mixed currencies inside a payroll run add a lot of rules and teach little |
+| D11 | Workspace tooling is carried over from an earlier project of ours | It already pins versions that work together |

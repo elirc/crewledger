@@ -10,8 +10,9 @@ halfway. Paying twice is much worse than paying late.
 ## Decision
 
 - A run belongs to one pay schedule and one period, and moves through the states in the
-  [architecture document](../architecture.md#a-payroll-run). Only one regular run per
-  schedule and period may reach `finalised`.
+  [architecture document](../architecture.md#a-payroll-run). A schedule and period
+  can have one regular run that is not cancelled. A partial unique index enforces it, so a
+  second one cannot even be started.
 - **Calculate** and **finalise** are split into batches of 200 employees, each a job and a
   transaction. A row in `payroll_run_batches` records what each one did.
 - Every write in a batch must give the same result when the batch runs again. Payslips are

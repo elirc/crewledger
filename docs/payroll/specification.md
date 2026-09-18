@@ -14,6 +14,7 @@ the rule here, the example and the code in one pull request.
 | Period | The days a payslip covers, `[start, end)`. Monthly or fortnightly |
 | `P` | Periods per year: 12 for monthly, 26 for fortnightly |
 | Working day | Monday to Friday. Public holidays count, because they are paid |
+| Pay details | Levy category and pension rate. They have dates, like pay. The ones in force on the last employed day of the period apply to all of it |
 | `N` | Working days in the whole period |
 | Segment | A stretch of the period in which pay does not change |
 | Line | One earning, deduction or employer cost on a payslip |
@@ -40,15 +41,19 @@ For each segment:
 | `SALARY` | Salaried | `annual salary × working days in segment ÷ (P × N)` |
 | `UNPAID_LEAVE` | Salaried | `−annual salary × unpaid working days ÷ (P × N)` |
 | `HOURS` | Hourly | `hourly rate × approved minutes ÷ 60` |
+| `PAID_LEAVE` | Hourly | `hourly rate × approved paid leave minutes ÷ 60` |
+| `HOLIDAY` | Hourly | `hourly rate × weekly minutes ÷ 5 ÷ 60`, for each public holiday on a working day |
 | `OVERTIME` | Eligible | `hourly rate × overtime minutes ÷ 60 × 1.5` |
 | `REST_DAY` | Eligible | `hourly rate × rest-day minutes ÷ 60 × 2` |
 
 - For salaried people, the hourly rate is `annual salary ÷ 2080`. It is not rounded on the
   way: put it into the formula as a fraction.
-- Only **approved** time and leave count. What is approved after the preview goes into the
-  next run.
-- One-off earnings such as `BONUS` and `CORRECTION` are added as they are. They are taxable
-  and not pensionable.
+- Salaried people get their salary on paid leave and public holidays, so they have no line for it.
+- Someone who is not eligible for overtime still has extra minutes on the timesheet. For
+  hourly people they count as `HOURS`, at the plain rate. For salaried people they are not paid.
+- Only **approved** time and leave count. Anything approved before the run itself is
+  approved makes the preview stale. Anything later is paid by a correction.
+- One-off earnings such as `BONUS` are added as they are. They are taxable and not pensionable.
 
 **Gross** is the sum of the earning lines.
 
@@ -103,7 +108,7 @@ These are not taken from the employee. They appear on the payslip and in payroll
 
 ## Step 5: Checks before a run can be approved
 
-- `net = gross − deductions` on every payslip, and net is not below zero.
+- `net = gross − deductions` on every payslip with a gross of zero or more. Otherwise net is zero.
 - Run totals equal the sum of the payslips.
 - The bank file total equals the sum of net pay, with one payment per employee.
 - Nobody appears twice, and nobody employed in the period is missing without a reason.
@@ -111,13 +116,18 @@ These are not taken from the employee. They appear on the payslip and in payroll
 ## Corrections
 
 A finalised payslip is never changed. When something in a paid period turns out to have
-been different, the next run includes the difference:
+been different, a **correction run** for that period pays the difference. This is the only way to
+correct pay. Do not enter it as a one-off earning, because the deductions would be wrong.
 
 1. Calculate the old period again with what is known today.
 2. Subtract what was already paid for that period, line by line, including earlier corrections.
-3. Pay or recover the differences as a payslip of type `correction` for the old period.
+3. Issue the differences as payslips of the correction run. One run covers one period.
 
-The old period's own rules and bands apply. A negative total becomes arrears.
+- The old period's own bands, levy category and pension rate apply, as we know them today.
+- `ARREARS` lines are left out of the comparison: what was collected then stays collected.
+  If the old period would now carry less forward, only the part that is still owed is
+  written off. The rest is paid back, so nothing is recovered twice.
+- A negative total is not taken from anyone's bank account. It becomes arrears.
 
 **Example.** The employee in the first worked example turns out to have had a salary of
 57,000, not 54,000, for the whole of October.

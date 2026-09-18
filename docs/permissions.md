@@ -12,7 +12,7 @@ A cell says **whose** records the role may act on.
 | --- | --- |
 | `self` | The person's own |
 | `line` | Their reporting line today: direct and indirect reports. Not themselves |
-| `dept` | Employees whose current department is one the HR partner is assigned to, or below it |
+| `dept` | Employees in a department the HR partner is assigned to, or below it. Not themselves. The department today counts. For someone who has not started yet it is their first one, and for someone who left, their last |
 | `company` | Everyone in the same company |
 | `all` | Every company |
 | `-` | Nobody |
@@ -22,6 +22,8 @@ A cell says **whose** records the role may act on.
   least one person reports to them. Both are derived, never assigned.
 - **HR partner**, **payroll admin**, **company admin** and **system admin** are assigned.
 - No scope except `all` ever reaches into another company.
+- `pay_details.update` lets employees choose their pension rate. The levy category is set by a
+  payroll admin.
 
 ## Matrix
 
@@ -41,6 +43,8 @@ A cell says **whose** records the role may act on.
 | `employee.terminate` | - | - | dept | - | company | - |
 | `compensation.read` | self | line | dept | company | - | - |
 | `compensation.propose` | - | line | dept | - | - | - |
+| `pay_details.read` | self | - | - | company | - | - |
+| `pay_details.update` | self | - | - | company | - | - |
 | `bank_account.read` | self | - | - | company | - | - |
 | `bank_account.update` | self | - | - | company | - | - |
 | `checklist.read` | self | line | dept | - | company | - |
@@ -90,13 +94,28 @@ Rules that apply everywhere pay appears:
 2. **Leave it out.** When the caller may not see pay, the field is absent from the response.
    It is not `null`, zero, or hidden by the web app.
 3. **Totals can identify people.** A payroll cost total for fewer than five people is shown
-   as "fewer than 5" to anyone who could not see those salaries one by one.
+   as "fewer than 5" to anyone who could not see those salaries one by one. If only one group
+   is hidden, the next smallest is hidden too, so it cannot be found by subtraction.
 4. **Being an approver** of a pay change shows the amounts in that request, for as long as
    the step is waiting for them. It opens nothing else.
 5. **Never in logs, job payloads, URLs or error messages.**
+
+### Ways around the matrix
+
+A company admin sees nobody's pay, and also manages things that could open it. So:
+
+- **Roles.** Nobody can change their own roles. Every grant of `hr_partner` or
+  `payroll_admin` is audited, and the company's payroll admins are notified.
+- **Reporting lines.** Nobody can put a person into their own reporting line. Someone else
+  with the permission has to do it.
+- **API keys.** No scope of the public API returns a named person's pay.
+- **Documents.** A document marked as being about pay, such as a contract, also needs
+  `compensation.read`.
+- **Audit log.** It records that pay changed and who changed it, never the amount.
 
 ## Approvals
 
 Deciding on a request is not in the matrix, because it does not come from a role. Only the
 person a step is assigned to, or their active delegate, may decide it. **Nobody decides on
-their own request**, whatever their role, including through a delegation.
+their own request**, whatever their role, including through a delegation. A request is
+someone's own if they made it or if it is about them.

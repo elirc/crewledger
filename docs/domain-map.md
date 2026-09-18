@@ -7,12 +7,12 @@ One folder per domain in `apps/api/src/modules`. Owners are listed in [team](tea
 | Identity | `identity` | users, user_roles, sessions, sso_connections | `IdentityService` |
 | Companies | `companies` | companies, company_settings, holiday_calendars, public_holidays | `CompaniesService`, `CalendarService` |
 | Org structure | `org` | departments, positions, hr_partner_departments | `OrgService` |
-| Employee records | `people` | employees, job_assignments, manager_assignments, compensation_records, compensation_changes, bank_accounts | `PeopleService`, `CompensationService`, `ReportingLineService` |
+| Employee records | `people` | employees, job_assignments, manager_assignments, compensation_records, compensation_changes, bank_accounts | `PeopleService`, `CompensationService` |
 | Lifecycle | `lifecycle` | checklist_templates, checklists, checklist_tasks, documents | `LifecycleService` |
 | Time | `time` | timesheets, timesheet_entries, overtime_policies | `TimeService` |
 | Time off | `leave` | leave_types, leave_policies, leave_requests, leave_ledger | `LeaveService` |
 | Approvals | `approvals` | approval_policies, approval_requests, approval_steps, approval_delegations | `ApprovalsService` |
-| Payroll | `payroll` | pay_schedules, pay_periods, payroll_runs, payroll_run_batches, payslips, bank_files, arrears | `PayrollService` |
+| Payroll | `payroll` | pay_schedules, pay_periods, payroll_runs, payroll_run_batches, pay_details, payslips, payments, bank_files, arrears | `PayrollService` |
 | Benefits | `benefits` | benefit_plans, enrolment_windows, benefit_enrolments | `BenefitsService` |
 | Reporting | `reporting` | report_exports, payroll_cost_monthly | `ReportingService` |
 | Audit | `audit` | audit_log | `AuditService` |
@@ -20,7 +20,10 @@ One folder per domain in `apps/api/src/modules`. Owners are listed in [team](tea
 | Integrations | `integrations` | accounting_connections, webhook_deliveries | events only |
 | Public API | `public-api` | api_keys | HTTP only |
 
-Access checks, the outbox, logging and rate limiting are platform code, not a domain.
+Access checks, the outbox, logging and rate limiting are platform code, not a domain. To
+answer "whose manager is this?" and "which departments?", platform code **reads** four tables
+that it does not own: `manager_assignments`, `job_assignments`, `departments` and
+`hr_partner_departments`. It never writes them.
 
 ## Who depends on whom
 
@@ -31,7 +34,8 @@ flowchart BT
   org --> companies
   people --> org
   people --> identity
-  approvals --> people
+  approvals --> platform
+  people --> approvals
   time --> people
   time --> approvals
   leave --> people
@@ -49,9 +53,9 @@ flowchart BT
   notifications -. events .-> approvals
 ```
 
-`people` proposes compensation changes through `approvals`, and `approvals` needs reporting
-lines from `people`. We break the circle with events: `people` starts a chain through the
-approvals service, and learns the outcome from `approval.completed`.
+`people` starts an approval chain for a pay change by calling `approvals`. The arrow never
+points back: `approvals` finds managers through platform code, does not know what it is
+approving, and announces the outcome as `approval.completed`.
 
 ## Domain events
 

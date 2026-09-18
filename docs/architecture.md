@@ -101,9 +101,10 @@ docs/              this folder
 ## Request path
 
 1. A request ID is assigned, or taken from `x-request-id`, and added to every log line.
-2. Rate limiting runs, keyed by API key, then session, then IP address.
+2. A coarse limit per IP address runs before anything is looked up.
 3. Authentication resolves an actor: guest, user or API key. A user actor carries its
-   company, its employee record if it has one, and its roles.
+   company, its employee record if it has one, and its roles. The finer limit per API key
+   or user runs after it, on an identity that has been checked.
 4. A route guard checks the kind of caller. The service then asks the access service
    whether this actor may do this to **this** record. The guard alone is not enough.
 5. The body, query and parameters are parsed with zod. Unknown fields are rejected.
@@ -142,17 +143,21 @@ stateDiagram-v2
   [*] --> draft
   draft --> calculating: calculate
   calculating --> preview: every employee done
-  calculating --> failed: a batch gave up
-  failed --> calculating: retry
+  calculating --> calculation_failed: a batch gave up
+  calculation_failed --> calculating: retry
   preview --> calculating: inputs changed, recalculate
   preview --> approved: approval chain completes
   approved --> finalising: finalise
   finalising --> finalised: payslips issued, bank file written
-  finalising --> failed: a batch gave up
+  finalising --> finalise_failed: a batch gave up
+  finalise_failed --> finalising: retry
+  draft --> cancelled
+  preview --> cancelled
   finalised --> [*]
 ```
 
-Each step runs as batches of 200 employees. A batch is one transaction, and a payslip is
+Calculating and finalising fail separately, because a payslip that was issued must never be
+calculated again. Each step runs as batches of 200 employees. A batch is one transaction, and a payslip is
 unique per run and employee, so any batch can be repeated. Details are in
 [ADR 5](adr/0005-payroll-runs.md).
 

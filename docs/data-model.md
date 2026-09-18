@@ -26,15 +26,18 @@ another company even if the code gets it wrong:
 FOREIGN KEY (company_id, employee_id) REFERENCES employees (company_id, id)
 ```
 
+The table it points at needs a unique constraint on `(company_id, id)` for this to work.
+
 ## Effective dating
 
-Three kinds of fact about an employee change over time, and each has its own table:
+Four kinds of fact about an employee change over time, and each has its own table:
 
 | Table | Fact |
 | --- | --- |
 | `job_assignments` | department, position, title, employment type, weekly hours |
 | `manager_assignments` | who they report to |
 | `compensation_records` | salary or hourly rate, overtime eligibility |
+| `pay_details` | levy category, pension rate |
 
 They are separate because they change for different reasons, on different days, and are
 visible to different people.
@@ -66,35 +69,40 @@ EXCLUDE USING gist (
 ) WHERE (superseded_at IS NULL)
 ```
 
+This needs the `btree_gist` extension, which the first migration creates.
+
 ### Changing history
 
 | Situation | What happens |
 | --- | --- |
-| A change from a future or present day | The open row gets an `effective_to`. A new row starts that day |
-| A change that turns out to be wrong | The wrong row gets `superseded_at`. A corrected row is inserted |
-| A backdated change | The rows it cuts through are superseded and re-inserted with new edges |
+| A change from a present or future day | The open row is superseded. A copy that ends that day is inserted, and a new row that starts then |
+| A change that turns out to be wrong | The wrong row is superseded. A corrected row is inserted |
+| A backdated change | The rows it cuts through are superseded and inserted again with new edges |
+| Employment ends | The same as the first case, with nothing starting on the end date |
 
-Nothing is overwritten, so we can answer two different questions:
+`superseded_at` is the only column that is ever updated, and only once. Nothing else is
+overwritten, so we can answer two different questions:
 
 - *What was true on 14 March?* Use the rule above.
-- *What did we believe on 20 March about 14 March?* Use `recorded_at <= '2026-03-20'` and
-  `superseded_at IS NULL OR superseded_at > '2026-03-20'` in place of the last condition.
+- *What did we believe on 20 March about 14 March?* Replace the last condition with
+  `recorded_at <= '2026-03-20' AND (superseded_at IS NULL OR superseded_at > '2026-03-20')`.
 
 The second question is what explains a payslip that looks wrong today.
 
 ### Example
 
-Dana is hired on 5 January at 48,000, and gets 51,000 from 1 July. On 20 July, HR notices
-that the raise should have started on 1 June.
+Dana is hired on 5 January at 48,000. On 25 June, a raise to 51,000 from 1 July is entered.
+On 20 July, HR notices that the raise should have started on 1 June.
 
 | Row | Amount | From | To | Recorded | Superseded |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 48,000 | 5 Jan | 1 Jul | 5 Jan | 20 Jul |
-| 2 | 51,000 | 1 Jul | | 25 Jun | 20 Jul |
-| 3 | 48,000 | 5 Jan | 1 Jun | 20 Jul | |
-| 4 | 51,000 | 1 Jun | | 20 Jul | |
+| 1 | 48,000 | 5 Jan | | 5 Jan | 25 Jun |
+| 2 | 48,000 | 5 Jan | 1 Jul | 25 Jun | 20 Jul |
+| 3 | 51,000 | 1 Jul | | 25 Jun | 20 Jul |
+| 4 | 48,000 | 5 Jan | 1 Jun | 20 Jul | |
+| 5 | 51,000 | 1 Jun | | 20 Jul | |
 
-June's payslip was right when it was issued. The next run pays the difference as a
+June's payslip was right when it was issued. The difference is paid by a
 [correction](payroll/specification.md#corrections).
 
 ## The main tables

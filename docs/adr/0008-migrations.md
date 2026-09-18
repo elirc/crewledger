@@ -22,8 +22,9 @@ For tables marked large in the [data model](../data-model.md#expected-size):
 - `CREATE INDEX CONCURRENTLY`, alone in its migration, because it cannot run in a transaction.
 - Add foreign keys and checks as `NOT VALID`, then `VALIDATE CONSTRAINT` separately.
 - No `UPDATE` without a batch, no column type change that rewrites the table.
-- Start with `SET lock_timeout = '3s'`, so a blocked migration fails instead of queueing
-  everyone behind it.
+- Start a migration that takes a lock with `SET lock_timeout = '3s'`, so a blocked one fails
+  instead of queueing everyone behind it. Not in a `CONCURRENTLY` file, which may hold only
+  that one statement.
 
 Migrations are never edited after they reach `main`. Every PR with one says how to undo it.
 

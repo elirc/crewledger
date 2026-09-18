@@ -1,0 +1,13 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/money" },
+    { "path": "packages/dates" },
+    { "path": "packages/permissions" },
+    { "path": "packages/contracts" },
+    { "path": "packages/config" },
+    { "path": "packages/db" },
+    { "path": "packages/testing" },
+    { "path": "apps/api" }
+  ]
+}

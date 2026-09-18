@@ -1,0 +1,37 @@
+{
+  "name": "crewledger",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22.12 <25"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "pnpm db:generate && tsc -b && pnpm --filter @crewledger/web run build",
+    "typecheck": "tsc -b && tsc -p tsconfig.tests.json && pnpm --filter @crewledger/web run typecheck",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "jest --selectProjects unit web",
+    "test:integration": "jest --selectProjects integration",
+    "db:generate": "pnpm --filter @crewledger/db run generate",
+    "db:migrate": "pnpm --filter @crewledger/db run migrate",
+    "db:deploy": "pnpm --filter @crewledger/db run deploy",
+    "seed": "pnpm --filter @crewledger/db run seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.0.0",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
+    "prettier": "^3.10.3",
+    "ts-jest": "^29.4.15",
+    "tsx": "^4.23.16",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}

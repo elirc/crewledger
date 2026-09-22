@@ -1,0 +1,114 @@
+enum EmploymentType {
+  full_time
+  part_time
+  contractor
+
+  @@map("employment_type")
+}
+
+enum PayType {
+  salaried
+  hourly
+
+  @@map("pay_type")
+}
+
+model Employee {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  /// Shown to people, unique inside a company.
+  number        String
+  firstName     String    @map("first_name")
+  lastName      String    @map("last_name")
+  workEmail     String    @map("work_email") @db.Citext
+  /// First day of employment.
+  startDate     DateTime  @map("start_date") @db.Date
+  /// First day no longer employed. Null while there is no known end.
+  endDate       DateTime? @map("end_date") @db.Date
+  birthDate     DateTime? @map("birth_date") @db.Date
+  /// Always FAKE-ID-########. Never store a real one.
+  nationalId    String?   @map("national_id")
+  personalEmail String?   @map("personal_email")
+  phone         String?
+  address       String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company      Company              @relation(fields: [companyId], references: [id])
+  user         User?
+  jobs         JobAssignment[]
+  managers     ManagerAssignment[]  @relation("employee")
+  reports      ManagerAssignment[]  @relation("manager")
+  compensation CompensationRecord[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@unique([companyId, workEmail])
+  @@index([companyId, lastName, firstName, id])
+  @@map("employees")
+}
+
+/// What someone's job is, over time. See ADR 3 for the date columns.
+model JobAssignment {
+  id             String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId      String         @map("company_id") @db.Uuid
+  employeeId     String         @map("employee_id") @db.Uuid
+  departmentId   String         @map("department_id") @db.Uuid
+  positionId     String         @map("position_id") @db.Uuid
+  employmentType EmploymentType @default(full_time) @map("employment_type")
+  weeklyMinutes  Int            @default(2400) @map("weekly_minutes")
+  effectiveFrom  DateTime       @map("effective_from") @db.Date
+  effectiveTo    DateTime?      @map("effective_to") @db.Date
+  recordedAt     DateTime       @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  recordedBy     String?        @map("recorded_by") @db.Uuid
+  supersededAt   DateTime?      @map("superseded_at") @db.Timestamptz(3)
+
+  employee   Employee   @relation(fields: [companyId, employeeId], references: [companyId, id])
+  department Department @relation(fields: [companyId, departmentId], references: [companyId, id])
+  position   Position   @relation(fields: [companyId, positionId], references: [companyId, id])
+
+  @@index([companyId, departmentId, effectiveFrom])
+  @@index([companyId, positionId])
+  @@map("job_assignments")
+}
+
+/// Who someone reports to, over time.
+model ManagerAssignment {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  employeeId    String    @map("employee_id") @db.Uuid
+  managerId     String    @map("manager_id") @db.Uuid
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  recordedAt    DateTime  @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  recordedBy    String?   @map("recorded_by") @db.Uuid
+  supersededAt  DateTime? @map("superseded_at") @db.Timestamptz(3)
+
+  employee Employee @relation("employee", fields: [companyId, employeeId], references: [companyId, id])
+  manager  Employee @relation("manager", fields: [companyId, managerId], references: [companyId, id])
+
+  @@index([companyId, managerId, effectiveFrom])
+  @@map("manager_assignments")
+}
+
+/// What someone is paid, over time. Reading it needs `compensation.read`.
+model CompensationRecord {
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  employeeId        String    @map("employee_id") @db.Uuid
+  payType           PayType   @map("pay_type")
+  annualSalaryMinor Int?      @map("annual_salary_minor")
+  hourlyRateMinor   Int?      @map("hourly_rate_minor")
+  overtimeEligible  Boolean   @default(false) @map("overtime_eligible")
+  reason            String    @default("")
+  effectiveFrom     DateTime  @map("effective_from") @db.Date
+  effectiveTo       DateTime? @map("effective_to") @db.Date
+  recordedAt        DateTime  @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  recordedBy        String?   @map("recorded_by") @db.Uuid
+  supersededAt      DateTime? @map("superseded_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [companyId, employeeId], references: [companyId, id])
+
+  @@index([companyId, employeeId])
+  @@map("compensation_records")
+}

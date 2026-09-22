@@ -1,0 +1,13 @@
+// One file per domain. The owner of the domain owns the file, see docs/team.md.
+generator client {
+  provider     = "prisma-client"
+  output       = "../../src/generated"
+  moduleFormat = "cjs"
+
+  // Jest maps packages to their source, where a ".js" import would not exist.
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}

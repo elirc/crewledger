@@ -1,0 +1,25 @@
+enum CompanyStatus {
+  active
+  suspended
+
+  @@map("company_status")
+}
+
+/// The tenant. See ADR 2.
+model Company {
+  id        String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  slug      String        @unique
+  name      String
+  /// IANA name. Decides which day "today" is.
+  timeZone  String        @default("Etc/UTC") @map("time_zone")
+  currency  String        @default("USD") @db.Char(3)
+  status    CompanyStatus @default(active)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  users       User[]
+  departments Department[]
+  positions   Position[]
+  employees   Employee[]
+
+  @@map("companies")
+}

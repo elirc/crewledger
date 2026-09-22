@@ -1,0 +1,95 @@
+import { applyDecorators, Injectable, SetMetadata } from '@nestjs/common';
+import { DiscoveryService, MetadataScanner } from '@nestjs/core';
+import type { Db } from '@crewledger/db';
+
+/**
+ * Every domain event and its payload. Payloads carry IDs, never copies of records, and
+ * never an amount.
+ * Only add optional fields: an old job may still be waiting when new code starts.
+ */
+export interface DomainEvents {
+  'employee.hired': { employeeId: string };
+  'employee.terminated': { employeeId: string };
+}
+export type EventType = keyof DomainEvents;
+
+export interface DomainEvent<T extends EventType = EventType> {
+  /** The same on every delivery, so consumers can recognise a repeat. */
+  id: string;
+  type: T;
+  /** Null for events that concern the platform and not one company. */
+  companyId: string | null;
+  payload: DomainEvents[T];
+}
+
+@Injectable()
+export class Outbox {
+  /** Call inside the transaction that makes the change. The event exists only if it commits. */
+  async publish<T extends EventType>(
+    tx: Db,
+    companyId: string | null,
+    type: T,
+    payload: DomainEvents[T],
+  ): Promise<void> {
+    await tx.outboxEvent.create({ data: { companyId, type, payload } });
+  }
+}
+
+const CONSUMER = 'crewledger:consumer';
+const HANDLES = 'crewledger:handles';
+const SCHEDULED = 'crewledger:scheduled';
+
+/** A class that reacts to events. Each consumer has its own queue, retries and backlog. */
+export const EventConsumer = (queue: string) =>
+  applyDecorators(Injectable(), SetMetadata(CONSUMER, queue));
+
+/** Delivery is at least once, so the method must be safe to run twice for one event. */
+export const OnEvent = (...types: EventType[]) => SetMetadata(HANDLES, types);
+
+/** Runs a method on the worker at an interval, on one worker at a time. */
+export const Scheduled = (name: string, everyMs: number) =>
+  SetMetadata(SCHEDULED, { name, everyMs });
+
+type Handler = (event: DomainEvent) => Promise<void>;
+
+@Injectable()
+export class EventRegistry {
+  readonly consumers = new Map<string, Map<EventType, Handler>>();
+  readonly scheduled = new Map<string, { everyMs: number; run: () => Promise<void> }>();
+  private scanned = false;
+
+  constructor(
+    private readonly discovery: DiscoveryService,
+    private readonly scanner: MetadataScanner,
+  ) {}
+
+  scan(): this {
+    if (this.scanned) return this;
+    this.scanned = true;
+    for (const { instance, metatype } of this.discovery.getProviders()) {
+      if (!instance || typeof instance !== 'object' || !metatype) continue;
+      const prototype = Object.getPrototypeOf(instance);
+      const queue = Reflect.getMetadata(CONSUMER, metatype) as string | undefined;
+      for (const name of this.scanner.getAllMethodNames(prototype)) {
+        const method = prototype[name] as (...args: unknown[]) => Promise<void>;
+        const types = Reflect.getMetadata(HANDLES, method) as EventType[] | undefined;
+        const job = Reflect.getMetadata(SCHEDULED, method) as
+          { name: string; everyMs: number } | undefined;
+        if (types) {
+          if (!queue) throw new Error(`${metatype.name}.${name} needs @EventConsumer on its class`);
+          const handlers = this.consumers.get(queue) ?? new Map<EventType, Handler>();
+          for (const type of types) {
+            if (handlers.has(type)) throw new Error(`${queue} handles ${type} twice`);
+            handlers.set(type, (event) => method.call(instance, event));
+          }
+          this.consumers.set(queue, handlers);
+        }
+        if (job) {
+          if (this.scheduled.has(job.name)) throw new Error(`two jobs are named ${job.name}`);
+          this.scheduled.set(job.name, { everyMs: job.everyMs, run: () => method.call(instance) });
+        }
+      }
+    }
+    return this;
+  }
+}

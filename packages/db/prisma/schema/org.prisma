@@ -1,0 +1,49 @@
+model Department {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  parentId   String?   @map("parent_id") @db.Uuid
+  code       String
+  name       String
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+
+  company     Company               @relation(fields: [companyId], references: [id])
+  parent      Department?           @relation("tree", fields: [companyId, parentId], references: [companyId, id], onDelete: Restrict)
+  children    Department[]          @relation("tree")
+  jobs        JobAssignment[]
+  hrPartners  HrPartnerDepartment[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, code])
+  @@index([companyId, parentId])
+  @@map("departments")
+}
+
+model Position {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  code       String
+  title      String
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+
+  company Company         @relation(fields: [companyId], references: [id])
+  jobs    JobAssignment[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, code])
+  @@map("positions")
+}
+
+/// Which departments an HR partner looks after. Includes everything below them.
+model HrPartnerDepartment {
+  companyId    String   @map("company_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  departmentId String   @map("department_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user       User       @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+  department Department @relation(fields: [companyId, departmentId], references: [companyId, id], onDelete: Cascade)
+
+  @@id([userId, departmentId])
+  @@index([companyId, departmentId])
+  @@map("hr_partner_departments")
+}

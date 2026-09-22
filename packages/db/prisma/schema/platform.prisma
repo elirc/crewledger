@@ -1,0 +1,29 @@
+/// Domain events waiting to be put on a queue. See ADR 6.
+model OutboxEvent {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// Null for events that concern the platform and not one company.
+  companyId   String?   @map("company_id") @db.Uuid
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+
+  @@map("outbox_events")
+}
+
+/// Append-only record of who changed what. Never holds an amount or an ID number.
+model AuditEntry {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId  String?  @map("company_id") @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  actorType  String   @map("actor_type")
+  action     String
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id") @db.Uuid
+  details    Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([companyId, createdAt(sort: Desc)])
+  @@index([companyId, targetType, targetId])
+  @@map("audit_log")
+}

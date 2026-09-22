@@ -1,0 +1,2 @@
+# Prisma uses this file to know which database the migrations are for.
+provider = "postgresql"

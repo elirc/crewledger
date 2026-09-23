@@ -1,0 +1,85 @@
+name: crewledger
+
+x-app: &app
+  build: { context: ., target: app }
+  image: crewledger-app
+  environment: &env
+    DATABASE_URL: postgresql://crewledger:crewledger@postgres:5432/crewledger
+    REDIS_URL: redis://redis:6379
+    API_PORT: '4110'
+    WEB_ORIGIN: http://localhost:5180
+    SMTP_URL: smtp://mailpit:1025
+    MAIL_FROM: no-reply@crewledger.example
+    ACCOUNTING_WEBHOOK_SECRET: local-webhook-secret
+    DOCUMENT_DIR: /data/documents
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: crewledger
+      POSTGRES_PASSWORD: crewledger
+      POSTGRES_DB: crewledger
+    command: postgres -c shared_buffers=256MB -c max_wal_size=2GB
+    ports: ['127.0.0.1:5461:5432']
+    volumes: ['postgres:/var/lib/postgresql']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U crewledger -d crewledger']
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    ports: ['127.0.0.1:6391:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ['127.0.0.1:8031:8025', '127.0.0.1:1031:1025']
+
+  migrate:
+    <<: *app
+    command: sh -c "pnpm db:deploy && pnpm seed"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    ports: ['127.0.0.1:4110:4110']
+    volumes: ['documents:/data/documents']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:4110/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 5s
+
+  worker:
+    <<: *app
+    command: node --enable-source-maps apps/api/dist/worker.js
+    volumes: ['documents:/data/documents']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  web:
+    build: { context: ., target: web }
+    ports: ['127.0.0.1:5180:80']
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  postgres:
+  documents:

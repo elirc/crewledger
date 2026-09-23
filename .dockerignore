@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+packages/db/src/generated
+.git
+.env
+.env.*
+!.env.example
+coverage
+tmp
+**/test-results
+**/playwright-report

@@ -1,0 +1,29 @@
+# GitHub only accepts accounts that can write to the repository, so every entry points at
+# the repository owner. The comment names the engineer who owns the path. See docs/team.md.
+# The last matching line wins.
+
+*                                    @elirc  # Ingrid Solheim
+
+/apps/api/src/platform/              @elirc  # Ingrid Solheim
+/apps/api/src/modules/companies/     @elirc  # Ingrid Solheim
+/apps/api/src/modules/identity/      @elirc  # Noor Haidari
+/apps/api/src/modules/approvals/     @elirc  # Noor Haidari
+/packages/permissions/               @elirc  # Noor Haidari
+/docs/permissions.md                 @elirc  # Noor Haidari
+/apps/api/src/modules/people/        @elirc  # Mei Zhao
+/apps/api/src/modules/org/           @elirc  # Mei Zhao
+/apps/api/src/modules/time/          @elirc  # Tobias Kramer
+/apps/api/src/modules/leave/         @elirc  # Ada Nwosu
+/apps/api/src/modules/payroll/       @elirc  # Rafael Duarte
+/packages/payroll-calc/              @elirc  # Rafael Duarte
+/packages/money/                     @elirc  # Rafael Duarte
+/docs/payroll/                       @elirc  # Rafael Duarte
+/apps/api/src/modules/benefits/      @elirc  # Oskar Lind
+/apps/api/src/modules/integrations/  @elirc  # Oskar Lind
+/apps/api/src/modules/reporting/     @elirc  # Priyanka Shah
+/apps/api/src/modules/public-api/    @elirc  # Priyanka Shah
+/apps/api/src/modules/lifecycle/     @elirc  # Jonah Weiss
+/apps/api/src/modules/notifications/ @elirc  # Jonah Weiss
+/apps/api/src/modules/audit/         @elirc  # Jonah Weiss
+/apps/web/                           @elirc  # Callum Reyes
+/e2e/                                @elirc  # Callum Reyes

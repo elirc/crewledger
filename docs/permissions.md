@@ -21,6 +21,8 @@ A cell says **whose** records the role may act on.
 - Everyone with an employee record is an **employee**. Someone is a **manager** while at
   least one person reports to them. Both are derived, never assigned.
 - **HR partner**, **payroll admin**, **company admin** and **system admin** are assigned.
+- Someone who has left keeps only the **employee** role, from the first day they are no longer
+  employed. They can still read their own payslips until the account is closed.
 - No scope except `all` ever reaches into another company.
 - `pay_details.update` lets employees choose their pension rate. The levy category is set by a
   payroll admin.

@@ -60,6 +60,8 @@ export class AccessService {
     if (scopes.has('self') && actor.employeeId) any.push({ id: actor.employeeId });
     if (scopes.has('line')) any.push({ id: { in: await this.reportingLine(actor) } });
     if (scopes.has('dept')) any.push({ id: { in: await this.departmentMembers(actor) } });
+    // Prisma ignores an empty OR inside an AND, which would mean everybody.
+    if (any.length === 0) any.push({ id: { in: [] } });
     return { companyId, AND: [{ OR: any }] };
   }
 

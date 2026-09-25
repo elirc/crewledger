@@ -13,6 +13,6 @@ to be wrong, add a new entry and leave the old one in place.
 | D6 | CI proves that Compose works from a clean clone, on every PR | The build machine has no Docker. GitHub's runners do |
 | D7 | Non-default local ports | 5432, 6379 and 3000 are usually taken on a developer's machine |
 | D8 | No fake `@handles` in `CODEOWNERS` | They would be invalid, or would point at real strangers |
-| D9 | `main` requires a PR and passing CI. The required approval count is 0 during the team build and 1 from handover | Every PR is opened from one GitHub account, and GitHub does not let an account approve its own PR. Each PR still gets a written review from a different engineer before it is merged |
+| D9 | The team merges into `develop`. `main` holds releases, and always needs a PR, one approving review and passing CI | Every PR is opened from one GitHub account, and GitHub does not let an account approve its own PR. `develop` needs a PR and passing CI, and each PR still gets a written review from a different engineer. The repository owner approves releases to `main` |
 | D10 | One currency per company, two decimal places | Mixed currencies inside a payroll run add a lot of rules and teach little |
 | D11 | Workspace tooling is carried over from an earlier project of ours | It already pins versions that work together |

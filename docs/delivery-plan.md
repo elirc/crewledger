@@ -21,7 +21,7 @@ Changes that need several owners to agree first:
 
 ## Definition of done for a sprint
 
-- `main` is green, and a clean clone starts with `docker compose up`.
+- `develop` is green, and a clean clone starts with `docker compose up`.
 - Every merged change was reviewed by someone other than its author.
 - New routes have a permission test, and new calculations have a test from the specification.
 - Decisions that were not obvious are in the [decisions log](decisions-log.md).

@@ -27,11 +27,13 @@ Integration tests for one file: `pnpm test:integration access`.
 
 ## Branches and commits
 
-- Branch from `main`: `feat/CL-123-short-description`. Also `fix/`, `chore/`, `docs/`, `test/`.
+- Branch from `develop`: `feat/CL-123-short-description`. Also `fix/`, `chore/`, `docs/`, `test/`.
 - Keep a branch short-lived, two days at most. Split the work, or hide it behind a flag.
 - [Conventional commits](https://www.conventionalcommits.org): `feat(leave): add carry-over`.
   The scope is the domain folder. The body says **why** when the subject does not.
-- Rebase on `main`, never merge `main` into your branch. Never force-push `main`.
+- Rebase on `develop`, never merge `develop` into your branch. Never force-push `develop` or
+  `main`.
+- `main` holds releases. A pull request from `develop` to `main` needs an approving review.
 - Pull requests are merged with rebase, so every commit has to make sense alone.
 
 ## Pull requests
@@ -61,7 +63,7 @@ who reviews what.
 - Errors have a stable `code`. The web app shows a message a person can act on.
 - Migrations follow [ADR 8](docs/adr/0008-migrations.md), and the PR says how to undo them.
 - Documentation that is now wrong is fixed in the same PR.
-- CI is green, and someone else has approved.
+- CI is green, and someone else has reviewed it and is satisfied.
 
 ## Money
 

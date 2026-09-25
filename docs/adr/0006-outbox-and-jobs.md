@@ -23,6 +23,8 @@ that never happened.
 - Losing Redis delays work but loses nothing that was not already picked up.
 - Order is not guaranteed. A consumer must not assume it saw an earlier event.
 - The outbox needs regular cleaning.
+- A worker that does not know an event type cannot queue it for a consumer it does not have.
+  Stop the old workers before the new ones start when a release adds a consumer.
 
 ## Alternatives
 

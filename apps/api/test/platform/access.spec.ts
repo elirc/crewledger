@@ -73,6 +73,38 @@ describe('AccessService', () => {
     expect(await visible(manager, 'compensation.read')).toEqual([]);
   });
 
+  it('ignores history that was corrected', async () => {
+    const link = { companyId, employeeId: people.peer.id };
+    await t.prisma.managerAssignment.create({
+      data: {
+        ...link,
+        managerId: people.manager.id,
+        effectiveFrom: toDate('2024-01-01'),
+        supersededAt: new Date(),
+      },
+    });
+    const manager = actor({ employeeId: people.manager.id, roles: ['manager'] });
+    expect(await visible(manager, 'compensation.read')).toEqual(['lead', 'worker']);
+  });
+
+  it('survives two people who manage each other', async () => {
+    await t.prisma.managerAssignment.create({
+      data: {
+        companyId,
+        employeeId: people.chief.id,
+        managerId: people.worker.id,
+        effectiveFrom: toDate('2024-01-01'),
+      },
+    });
+    const chief = actor({ employeeId: people.chief.id, roles: ['manager'] });
+    expect(await visible(chief, 'compensation.read')).toEqual([
+      'manager',
+      'lead',
+      'worker',
+      'peer',
+    ]);
+  });
+
   it('gives an HR partner the assigned departments and those below', async () => {
     const hr = await t.make.user(companyId, { roles: ['hr_partner'], hrDepartmentIds: [ops.id] });
     const partner = actor({ userId: hr.id, roles: ['hr_partner'] });
@@ -82,10 +114,6 @@ describe('AccessService', () => {
   it('keeps an HR partner in charge of leavers and future starters, but not of themself', async () => {
     const link = { departmentId: ops.id };
     const leaver = await t.make.employee(companyId, { ...link, endDate: '2026-03-01' });
-    await t.prisma.jobAssignment.updateMany({
-      where: { employeeId: leaver.id },
-      data: { effectiveTo: toDate('2026-03-01') },
-    });
     const starter = await t.make.employee(companyId, { ...link, startDate: '2026-11-02' });
     const self = await t.make.employee(companyId, link);
     const hr = await t.make.user(companyId, {

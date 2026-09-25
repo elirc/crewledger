@@ -6,6 +6,7 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { Queue, Worker, type ConnectionOptions } from 'bullmq';
+import { Clock } from './clock';
 import { ENV, type Env } from './env';
 import { EventRegistry, type DomainEvent } from './events';
 import { PrismaService } from './prisma.service';
@@ -28,6 +29,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
     @Inject(ENV) private readonly env: Env,
     private readonly prisma: PrismaService,
     private readonly registry: EventRegistry,
+    private readonly clock: Clock,
   ) {
     this.connection = { url: env.REDIS_URL, maxRetriesPerRequest: null };
   }
@@ -38,7 +40,10 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
       this.queues.set(name, this.queue(name));
       this.work(name, async (job) => {
         const event = job.data as DomainEvent;
-        await handlers.get(event.type)?.(event);
+        const handler = handlers.get(event.type);
+        // Completing it would lose the event. A newer worker may know what to do with it.
+        if (!handler) throw new Error(`${name} has no handler for ${event.type}`);
+        await handler(event);
       });
     }
     if (this.registry.scheduled.size > 0) {
@@ -77,6 +82,11 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
         LIMIT ${BATCH}
         FOR UPDATE SKIP LOCKED`;
       if (rows.length === 0) return 0;
+      const known = new Set(
+        [...this.registry.consumers.values()].flatMap((handlers) => [...handlers.keys()]),
+      );
+      const unknown = new Set(rows.map((row) => row.type).filter((type) => !known.has(type)));
+      if (unknown.size > 0) this.logger.warn(`no consumer for ${[...unknown].join(', ')}`);
       for (const [name, handlers] of this.registry.consumers) {
         const jobs = rows
           .filter((row) => handlers.has(row.type))
@@ -85,7 +95,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
       }
       await tx.outboxEvent.updateMany({
         where: { id: { in: rows.map((row) => row.id) } },
-        data: { publishedAt: new Date() },
+        data: { publishedAt: this.clock.now() },
       });
       return rows.length;
     });

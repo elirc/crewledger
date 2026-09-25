@@ -265,10 +265,10 @@ CREATE INDEX "audit_log_company_id_created_at_idx" ON "audit_log"("company_id", 
 CREATE INDEX "audit_log_company_id_target_type_target_id_idx" ON "audit_log"("company_id", "target_type", "target_id");
 
 -- AddForeignKey
-ALTER TABLE "users" ADD CONSTRAINT "users_company_id_fkey" FOREIGN KEY ("company_id") REFERENCES "companies"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "users" ADD CONSTRAINT "users_company_id_fkey" FOREIGN KEY ("company_id") REFERENCES "companies"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "users" ADD CONSTRAINT "users_company_id_employee_id_fkey" FOREIGN KEY ("company_id", "employee_id") REFERENCES "employees"("company_id", "id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "users" ADD CONSTRAINT "users_company_id_employee_id_fkey" FOREIGN KEY ("company_id", "employee_id") REFERENCES "employees"("company_id", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "user_roles" ADD CONSTRAINT "user_roles_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -327,6 +327,18 @@ ALTER TABLE "compensation_records" ADD CONSTRAINT "compensation_records_no_overl
 ALTER TABLE "manager_assignments" ADD CONSTRAINT "manager_assignments_not_self"
   CHECK ("employee_id" <> "manager_id");
 ALTER TABLE "employees" ADD CONSTRAINT "employees_dates" CHECK ("end_date" > "start_date");
+
+-- An empty range would slip past the exclusion constraints.
+ALTER TABLE "job_assignments" ADD CONSTRAINT "job_assignments_dates"
+  CHECK ("effective_to" > "effective_from");
+ALTER TABLE "manager_assignments" ADD CONSTRAINT "manager_assignments_dates"
+  CHECK ("effective_to" > "effective_from");
+ALTER TABLE "compensation_records" ADD CONSTRAINT "compensation_records_dates"
+  CHECK ("effective_to" > "effective_from");
+
+-- A user without a company is a system administrator, who has no employee record.
+ALTER TABLE "users" ADD CONSTRAINT "users_employee_has_company"
+  CHECK ("employee_id" IS NULL OR "company_id" IS NOT NULL);
 
 -- Exactly one of the two amounts is set, and it fits the kind of pay.
 ALTER TABLE "compensation_records" ADD CONSTRAINT "compensation_records_amount" CHECK (

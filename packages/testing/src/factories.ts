@@ -42,6 +42,7 @@ export function factories(prisma: PrismaClient) {
   const employee = async (companyId: string, options: EmployeeOptions = {}): Promise<Employee> => {
     const n = next();
     const from = toDate(options.startDate ?? LONG_AGO);
+    const to = options.endDate ? toDate(options.endDate) : null;
     const row = await prisma.employee.create({
       data: {
         companyId,
@@ -50,10 +51,10 @@ export function factories(prisma: PrismaClient) {
         lastName: options.lastName ?? `Person ${n}`,
         workEmail: `person${n}@test.example`,
         startDate: from,
-        endDate: options.endDate ? toDate(options.endDate) : null,
+        endDate: to,
       },
     });
-    const link = { companyId, employeeId: row.id, effectiveFrom: from };
+    const link = { companyId, employeeId: row.id, effectiveFrom: from, effectiveTo: to };
     await prisma.jobAssignment.create({
       data: {
         ...link,
@@ -110,7 +111,8 @@ export function factories(prisma: PrismaClient) {
       data: {
         userId: account.id,
         tokenHash: createHash('sha256').update(token).digest('hex'),
-        expiresAt: new Date(Date.now() + 3_600_000),
+        // Far away, so that a test may set the clock forward.
+        expiresAt: new Date('2099-01-01T00:00:00Z'),
       },
     });
     return `cl_session=${token}`;

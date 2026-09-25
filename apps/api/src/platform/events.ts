@@ -46,7 +46,10 @@ export const EventConsumer = (queue: string) =>
 /** Delivery is at least once, so the method must be safe to run twice for one event. */
 export const OnEvent = (...types: EventType[]) => SetMetadata(HANDLES, types);
 
-/** Runs a method on the worker at an interval, on one worker at a time. */
+/**
+ * Runs a method on the worker at an interval. A run that takes longer than the interval
+ * overlaps with the next one, so the method must be safe to run twice at the same time.
+ */
 export const Scheduled = (name: string, everyMs: number) =>
   SetMetadata(SCHEDULED, { name, everyMs });
 

@@ -44,7 +44,10 @@ export class AccessService {
     throw known === 1 ? AppError.forbidden() : AppError.notFound('The employee');
   }
 
-  /** The employees the permission covers, as a condition for a query. Always has the company. */
+  /**
+   * The employees the permission covers, as a condition for a query. Always has the company.
+   * Combine it with your own conditions as `AND: [filter, { ... }]`, do not spread it.
+   */
   async employeeFilter(
     actor: UserActor,
     permission: Permission,
@@ -57,7 +60,7 @@ export class AccessService {
     if (scopes.has('self') && actor.employeeId) any.push({ id: actor.employeeId });
     if (scopes.has('line')) any.push({ id: { in: await this.reportingLine(actor) } });
     if (scopes.has('dept')) any.push({ id: { in: await this.departmentMembers(actor) } });
-    return { companyId, OR: any };
+    return { companyId, AND: [{ OR: any }] };
   }
 
   /** Everyone below the actor today, directly or through other managers. Not the actor. */

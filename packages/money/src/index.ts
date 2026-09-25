@@ -1,4 +1,4 @@
-/** An exact amount: an integer count of the currency's smallest unit. See ADR 2. */
+/** An exact amount: an integer count of the currency's smallest unit. See ADR 4. */
 export interface Money {
   readonly amountMinor: number;
   readonly currency: string;

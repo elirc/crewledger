@@ -8,6 +8,11 @@ export * from './password';
 export type Db = Prisma.TransactionClient;
 
 export function createPrismaClient(connectionString: string, options: { poolSize?: number } = {}) {
-  const adapter = new PrismaPg({ connectionString, max: options.poolSize ?? 10 });
+  // The adapter sends moments without an offset, so the session has to be in UTC.
+  const adapter = new PrismaPg({
+    connectionString,
+    max: options.poolSize ?? 10,
+    options: '-c TimeZone=UTC',
+  });
   return new PrismaClient({ adapter });
 }

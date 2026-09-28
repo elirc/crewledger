@@ -1,0 +1,194 @@
+import { Injectable } from '@nestjs/common';
+import type { CreateDepartment, Department, DepartmentNode } from '@crewledger/contracts';
+import { toDate } from '@crewledger/dates';
+import { Prisma, type Db } from '@crewledger/db';
+import { AccessService } from '../../platform/access.service';
+import type { UserActor } from '../../platform/actor';
+import { Clock } from '../../platform/clock';
+import { PrismaService } from '../../platform/prisma.service';
+import { AppError } from '../../platform/problem';
+
+const departmentFields = { id: true, parentId: true, code: true, name: true } as const;
+
+@Injectable()
+export class OrgService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: AccessService,
+    private readonly clock: Clock,
+  ) {}
+
+  async departmentTree(actor: UserActor): Promise<DepartmentNode[]> {
+    this.access.assertCompany(actor, 'org.read');
+    const rows = await this.prisma.client.department.findMany({
+      where: { companyId: actor.companyId, archivedAt: null },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: departmentFields,
+    });
+    const nodes = new Map<string, DepartmentNode>(
+      rows.map((row) => [row.id, { ...row, children: [] }]),
+    );
+    const top: DepartmentNode[] = [];
+    for (const node of nodes.values()) {
+      const parent = node.parentId === null ? undefined : nodes.get(node.parentId);
+      (parent?.children ?? top).push(node);
+    }
+    return top;
+  }
+
+  async createDepartment(actor: UserActor, input: CreateDepartment): Promise<Department> {
+    const { companyId } = actor;
+    if (input.parentId !== null) await this.department(companyId, input.parentId);
+    await this.access.assertDepartment(actor, 'org.update', input.parentId);
+    return orCodeTaken('department', () =>
+      this.prisma.transaction(async (tx) => {
+        const tree = await lockTree(tx, companyId);
+        if (input.parentId !== null) assertOpen(tree, input.parentId);
+        return tx.department.create({ data: { companyId, ...input }, select: departmentFields });
+      }),
+    );
+  }
+
+  async renameDepartment(actor: UserActor, id: string, name: string): Promise<Department> {
+    const { companyId } = actor;
+    const department = await this.department(companyId, id);
+    await this.access.assertDepartment(actor, 'org.update', id);
+    if (department.archivedAt) throw departmentArchived();
+    return this.prisma.client.department.update({
+      where: { companyId_id: { companyId, id } },
+      data: { name },
+      select: departmentFields,
+    });
+  }
+
+  /**
+   * An HR partner may rearrange what is below their departments. The department they are
+   * assigned to stays where it is, because its place is up to whoever looks after the parent.
+   */
+  async moveDepartment(actor: UserActor, id: string, parentId: string | null): Promise<Department> {
+    const { companyId } = actor;
+    const department = await this.department(companyId, id);
+    if (parentId !== null) await this.department(companyId, parentId);
+    for (const touched of [id, department.parentId, parentId]) {
+      await this.access.assertDepartment(actor, 'org.update', touched);
+    }
+    return this.prisma.transaction(async (tx) => {
+      const tree = await lockTree(tx, companyId);
+      assertOpen(tree, id);
+      if (parentId !== null) assertOpen(tree, parentId);
+      // The access check above was about the old parent, so that must still be the parent.
+      if (tree.find((row) => row.id === id)?.parentId !== department.parentId) {
+        throw AppError.conflict(
+          'department_changed',
+          'Someone else has just moved this department. Reload and try again',
+        );
+      }
+      if (parentId !== null && withDescendants(tree, id).has(parentId)) {
+        throw AppError.conflict(
+          'department_cycle',
+          'A department cannot be moved into itself or into a department below it',
+        );
+      }
+      return tx.department.update({
+        where: { companyId_id: { companyId, id } },
+        data: { parentId },
+        select: departmentFields,
+      });
+    });
+  }
+
+  /** Archiving twice is fine. Only an empty department can go. */
+  async archiveDepartment(actor: UserActor, id: string): Promise<void> {
+    const { companyId } = actor;
+    await this.department(companyId, id);
+    await this.access.assertDepartment(actor, 'org.update', id);
+    await this.prisma.transaction(async (tx) => {
+      const tree = await lockTree(tx, companyId);
+      if (tree.find((row) => row.id === id)?.archivedAt) return;
+      if (tree.some((row) => row.parentId === id && !row.archivedAt)) {
+        throw AppError.conflict(
+          'department_has_children',
+          'Move or archive the departments inside it first',
+        );
+      }
+      // Waits for anyone who is being put into this department right now.
+      await tx.$queryRaw`
+        SELECT id FROM departments
+        WHERE company_id = ${companyId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+      // People who are due to start or to move here later count as well.
+      const people = await tx.jobAssignment.count({
+        where: {
+          companyId,
+          departmentId: id,
+          supersededAt: null,
+          OR: [{ effectiveTo: null }, { effectiveTo: { gt: toDate(actor.today) } }],
+        },
+      });
+      if (people > 0) {
+        throw AppError.conflict(
+          'department_has_people',
+          'Move the people in it to another department first',
+        );
+      }
+      await tx.department.update({
+        where: { companyId_id: { companyId, id } },
+        data: { archivedAt: this.clock.now() },
+      });
+    });
+  }
+
+  private async department(companyId: string, id: string) {
+    const row = await this.prisma.client.department.findUnique({
+      where: { companyId_id: { companyId, id } },
+    });
+    if (!row) throw AppError.notFound('The department');
+    return row;
+  }
+}
+
+type TreeRow = { id: string; parentId: string | null; archivedAt: Date | null };
+
+/**
+ * Lets one change to a company's tree happen at a time. Otherwise two moves that are each
+ * fine could form a circle together. The rows are read again after the lock, because a query
+ * that had to wait does not see departments that were created in the meantime.
+ */
+async function lockTree(tx: Db, companyId: string): Promise<TreeRow[]> {
+  await tx.$queryRaw`
+    SELECT id FROM departments WHERE company_id = ${companyId}::uuid
+    ORDER BY id FOR NO KEY UPDATE`;
+  return tx.department.findMany({
+    where: { companyId },
+    select: { id: true, parentId: true, archivedAt: true },
+  });
+}
+
+function assertOpen(tree: TreeRow[], id: string): void {
+  if (tree.find((row) => row.id === id)?.archivedAt) throw departmentArchived();
+}
+
+function withDescendants(tree: TreeRow[], id: string): Set<string> {
+  const found = new Set([id]);
+  // A Set visits what is added to it while it is being walked.
+  for (const parent of found) {
+    for (const row of tree) if (row.parentId === parent) found.add(row.id);
+  }
+  return found;
+}
+
+const departmentArchived = () =>
+  AppError.conflict('department_archived', 'This department is archived');
+
+async function orCodeTaken<T>(what: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw AppError.conflict(
+        'code_taken',
+        `This code already belongs to another ${what}, which may be archived`,
+      );
+    }
+    throw error;
+  }
+}

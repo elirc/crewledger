@@ -28,6 +28,24 @@ export class AccessService {
     if (!scopesFor(actor.roles, permission).has('all')) throw AppError.forbidden();
   }
 
+  /**
+   * For things that belong to a department, such as its name. Null means the top of the
+   * company, which an HR partner does not reach through any department.
+   */
+  async assertDepartment(
+    actor: UserActor,
+    permission: Permission,
+    departmentId: string | null,
+  ): Promise<void> {
+    const scopes = scopesFor(actor.roles, permission);
+    if (scopes.has('company')) return;
+    const covered =
+      scopes.has('dept') &&
+      departmentId !== null &&
+      (await this.assignedDepartments(actor)).includes(departmentId);
+    if (!covered) throw AppError.forbidden();
+  }
+
   /** True when the actor holds the permission for at least one person. */
   hasAny(actor: UserActor, permission: Permission): boolean {
     return scopesFor(actor.roles, permission).size > 0;

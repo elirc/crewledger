@@ -1,0 +1,40 @@
+import { z } from 'zod';
+import { idSchema } from './common';
+
+const nameSchema = z.string().trim().min(1, 'Enter a name').max(120);
+
+/** Short and stable, for imports, exports and reports. */
+const codeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9-]{1,20}$/, 'Use up to 20 letters, digits and dashes');
+
+export const departmentSchema = z.object({
+  id: idSchema,
+  parentId: idSchema.nullable(),
+  code: z.string(),
+  name: z.string(),
+});
+export type Department = z.infer<typeof departmentSchema>;
+
+export interface DepartmentNode extends Department {
+  children: DepartmentNode[];
+}
+export interface DepartmentTree {
+  items: DepartmentNode[];
+}
+
+export const createDepartmentSchema = z.strictObject({
+  code: codeSchema,
+  name: nameSchema,
+  /** Null puts it at the top of the company. */
+  parentId: idSchema.nullable(),
+});
+export type CreateDepartment = z.infer<typeof createDepartmentSchema>;
+
+export const renameDepartmentSchema = z.strictObject({ name: nameSchema });
+export type RenameDepartment = z.infer<typeof renameDepartmentSchema>;
+
+export const moveDepartmentSchema = z.strictObject({ parentId: idSchema.nullable() });
+export type MoveDepartment = z.infer<typeof moveDepartmentSchema>;

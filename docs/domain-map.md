@@ -32,6 +32,9 @@ Employee records can do their part, `PlatformCompaniesService` writes `users`, `
 `sessions` itself, and counts `employees`. After that it belongs in a module above all three,
 which opens the transaction and calls their services. Nothing else in Companies may do this.
 
+`people` depends on `org`, so `org` cannot ask `people` anything. It **reads** `job_assignments`
+to make sure that a department is empty before it is archived. It never writes there.
+
 ## Who depends on whom
 
 ```mermaid

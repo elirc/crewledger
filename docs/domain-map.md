@@ -17,7 +17,7 @@ One folder per domain in `apps/api/src/modules`. Owners are listed in [team](tea
 | Reporting | `reporting` | report_exports, payroll_cost_monthly | `ReportingService` |
 | Audit | `audit` | audit_log | `AuditService` |
 | Notifications | `notifications` | notifications, notification_preferences | events only |
-| Integrations | `integrations` | accounting_connections, webhook_deliveries | events only |
+| Integrations | `integrations` | accounting_connections, webhook_deliveries, gl_accounts, gl_journal_entries | events only |
 | Public API | `public-api` | api_keys | HTTP only |
 
 Access checks, the outbox, logging and rate limiting are platform code, not a domain. To

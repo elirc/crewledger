@@ -1,0 +1,35 @@
+/// A company's chart of accounts in its bookkeeping. Names and columns are the ones the old
+/// payroll tool used, see apps/api/src/modules/integrations/legacy/README.md.
+model GlAccount {
+  id        String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId String @map("company_id") @db.Uuid
+  code      String
+  name      String
+
+  company Company          @relation(fields: [companyId], references: [id])
+  entries GlJournalEntry[]
+
+  @@unique([companyId, code])
+  @@map("gl_accounts")
+}
+
+/// One side of a posting: a debit or a credit, never both. Totals only, never one person's pay.
+model GlJournalEntry {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  entryDate   DateTime  @map("entry_date") @db.Date
+  accountCode String    @map("account_code")
+  description String
+  debitMinor  BigInt    @default(0) @map("debit_minor")
+  creditMinor BigInt    @default(0) @map("credit_minor")
+  /// What the entry came from, such as one payroll run.
+  batchRef    String    @map("batch_ref")
+  exportedAt  DateTime? @map("exported_at") @db.Timestamptz(3)
+
+  company Company   @relation(fields: [companyId], references: [id])
+  /// Restrict on update: a new code must not rewrite journals that finance already has.
+  account GlAccount @relation(fields: [companyId, accountCode], references: [companyId, code], onUpdate: Restrict)
+
+  @@index([companyId, entryDate])
+  @@map("gl_journal_entries")
+}

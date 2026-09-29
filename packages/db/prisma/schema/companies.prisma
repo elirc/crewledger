@@ -20,6 +20,8 @@ model Company {
   departments Department[]
   positions   Position[]
   employees   Employee[]
+  glAccounts  GlAccount[]
+  glEntries   GlJournalEntry[]
 
   @@map("companies")
 }

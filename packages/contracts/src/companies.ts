@@ -1,0 +1,93 @@
+import { z } from 'zod';
+import { idSchema, pageQuerySchema } from './common';
+
+const nameSchema = z.string().trim().min(1, 'Enter a name').max(120);
+
+/**
+ * Region and city. Intl also takes an offset such as "+01:00", which would be wrong for half
+ * the year in most places. The API checks that the database knows the name as well.
+ */
+export const timeZoneSchema = z
+  .string()
+  .max(64)
+  .refine(isTimeZone, 'Choose a time zone such as Europe/Oslo');
+
+/** Two decimal places only, see D10 in the decisions log. */
+export const currencySchema = z
+  .string()
+  .refine(isSupportedCurrency, 'Choose a currency with two decimal places, such as USD');
+
+/** 1 is Monday and 7 is Sunday, as in ISO 8601. */
+export const weekStartsOnSchema = z.number().int().min(1).max(7);
+
+export const companySchema = z.object({
+  id: idSchema,
+  /** The short name in links. */
+  slug: z.string(),
+  name: z.string(),
+  timeZone: z.string(),
+  currency: z.string().length(3),
+  weekStartsOn: weekStartsOnSchema,
+});
+export type CompanyDetails = z.infer<typeof companySchema>;
+
+export const updateCompanySchema = z
+  .strictObject({
+    name: nameSchema,
+    timeZone: timeZoneSchema,
+    weekStartsOn: weekStartsOnSchema,
+  })
+  .partial();
+export type UpdateCompany = z.infer<typeof updateCompanySchema>;
+
+/** What a system administrator sees: the company and how big it is, never who works there. */
+export const platformCompanySchema = z.object({
+  id: idSchema,
+  slug: z.string(),
+  name: z.string(),
+  timeZone: z.string(),
+  currency: z.string().length(3),
+  status: z.enum(['active', 'suspended']),
+  createdAt: z.iso.datetime(),
+  /** Employed on the company's current day. */
+  employeeCount: z.number().int(),
+  /** Accounts that are not disabled. */
+  userCount: z.number().int(),
+});
+export type PlatformCompany = z.infer<typeof platformCompanySchema>;
+
+export const platformCompanyQuerySchema = z.strictObject({
+  ...pageQuerySchema.shape,
+  cursor: idSchema.optional(),
+});
+export type PlatformCompanyQuery = z.infer<typeof platformCompanyQuerySchema>;
+
+export const createCompanySchema = z.strictObject({
+  slug: z
+    .string()
+    .min(2)
+    .max(40)
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lowercase letters, digits and single hyphens'),
+  name: nameSchema,
+  timeZone: timeZoneSchema,
+  currency: currencySchema,
+  /** The first company admin, who signs in after a password reset. */
+  admin: z.strictObject({ email: z.email().max(254), displayName: nameSchema }),
+});
+export type CreateCompany = z.infer<typeof createCompanySchema>;
+
+function isTimeZone(value: string): boolean {
+  if (!/^[A-Z][\w+-]*(\/[\w+-]+)+$/.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isSupportedCurrency(value: string): boolean {
+  if (!Intl.supportedValuesOf('currency').includes(value)) return false;
+  const format = new Intl.NumberFormat('en', { style: 'currency', currency: value });
+  return format.resolvedOptions().maximumFractionDigits === 2;
+}

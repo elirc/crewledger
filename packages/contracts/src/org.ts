@@ -38,3 +38,16 @@ export type RenameDepartment = z.infer<typeof renameDepartmentSchema>;
 
 export const moveDepartmentSchema = z.strictObject({ parentId: idSchema.nullable() });
 export type MoveDepartment = z.infer<typeof moveDepartmentSchema>;
+
+export const positionSchema = z.object({ id: idSchema, code: z.string(), title: z.string() });
+export type Position = z.infer<typeof positionSchema>;
+
+export interface PositionList {
+  items: Position[];
+}
+
+export const createPositionSchema = z.strictObject({ code: codeSchema, title: nameSchema });
+export type CreatePosition = z.infer<typeof createPositionSchema>;
+
+export const renamePositionSchema = z.strictObject({ title: nameSchema });
+export type RenamePosition = z.infer<typeof renamePositionSchema>;

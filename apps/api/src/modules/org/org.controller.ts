@@ -1,13 +1,18 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import {
   createDepartmentSchema,
+  createPositionSchema,
   idSchema,
   moveDepartmentSchema,
   renameDepartmentSchema,
+  renamePositionSchema,
   type CreateDepartment,
+  type CreatePosition,
   type DepartmentTree,
   type MoveDepartment,
+  type PositionList,
   type RenameDepartment,
+  type RenamePosition,
 } from '@crewledger/contracts';
 import { Allow, CurrentUser, type UserActor } from '../../platform/actor';
 import { zod } from '../../platform/validation';
@@ -57,5 +62,36 @@ export class OrgController {
     @Param('id', zod(idSchema)) id: string,
   ): Promise<void> {
     await this.org.archiveDepartment(actor, id);
+  }
+
+  @Get('positions')
+  async positions(@CurrentUser() actor: UserActor): Promise<PositionList> {
+    return { items: await this.org.positions(actor) };
+  }
+
+  @Post('positions')
+  createPosition(
+    @CurrentUser() actor: UserActor,
+    @Body(zod(createPositionSchema)) body: CreatePosition,
+  ) {
+    return this.org.createPosition(actor, body);
+  }
+
+  @Patch('positions/:id')
+  renamePosition(
+    @CurrentUser() actor: UserActor,
+    @Param('id', zod(idSchema)) id: string,
+    @Body(zod(renamePositionSchema)) body: RenamePosition,
+  ) {
+    return this.org.renamePosition(actor, id, body.title);
+  }
+
+  @Post('positions/:id/archive')
+  @HttpCode(204)
+  async archivePosition(
+    @CurrentUser() actor: UserActor,
+    @Param('id', zod(idSchema)) id: string,
+  ): Promise<void> {
+    await this.org.archivePosition(actor, id);
   }
 }

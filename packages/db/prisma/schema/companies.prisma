@@ -16,6 +16,7 @@ model Company {
   status    CompanyStatus @default(active)
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  settings    CompanySettings?
   users       User[]
   departments Department[]
   positions   Position[]
@@ -24,4 +25,15 @@ model Company {
   glEntries   GlJournalEntry[]
 
   @@map("companies")
+}
+
+/// What a company chooses for itself, one typed column per choice. Every company has a row.
+model CompanySettings {
+  companyId    String @id @map("company_id") @db.Uuid
+  /// 1 is Monday and 7 is Sunday, as in ISO 8601.
+  weekStartsOn Int    @default(1) @map("week_starts_on") @db.SmallInt
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@map("company_settings")
 }

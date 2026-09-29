@@ -99,7 +99,12 @@ const emailOf = (name: string) => `${name.toLowerCase().replace(' ', '.')}@fernh
 export async function seedDemo(prisma: PrismaClient) {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
   const company = await prisma.company.create({
-    data: { slug: 'fernhill', name: 'Fernhill Foods', timeZone: 'America/Chicago' },
+    data: {
+      slug: 'fernhill',
+      name: 'Fernhill Foods',
+      timeZone: 'America/Chicago',
+      settings: { create: {} },
+    },
   });
   const companyId = company.id;
   const effectiveFrom = toDate('2025-01-06');

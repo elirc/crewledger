@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { CreateDepartment, Department, DepartmentNode } from '@crewledger/contracts';
+import type {
+  CreateDepartment,
+  CreatePosition,
+  Department,
+  DepartmentNode,
+  Position,
+} from '@crewledger/contracts';
 import { toDate } from '@crewledger/dates';
 import { Prisma, type Db } from '@crewledger/db';
 import { AccessService } from '../../platform/access.service';
@@ -9,6 +15,7 @@ import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 
 const departmentFields = { id: true, parentId: true, code: true, name: true } as const;
+const positionFields = { id: true, code: true, title: true } as const;
 
 @Injectable()
 export class OrgService {
@@ -137,11 +144,63 @@ export class OrgService {
     });
   }
 
+  async positions(actor: UserActor): Promise<Position[]> {
+    this.access.assertCompany(actor, 'org.read');
+    return this.prisma.client.position.findMany({
+      where: { companyId: actor.companyId, archivedAt: null },
+      orderBy: [{ title: 'asc' }, { id: 'asc' }],
+      select: positionFields,
+    });
+  }
+
+  /**
+   * Departments share the positions, so a change to one reaches the whole company. That is
+   * why these ask for the company scope, which an HR partner does not have.
+   */
+  async createPosition(actor: UserActor, input: CreatePosition): Promise<Position> {
+    this.access.assertCompany(actor, 'org.update');
+    const data = { companyId: actor.companyId, ...input };
+    return orCodeTaken('position', () =>
+      this.prisma.client.position.create({ data, select: positionFields }),
+    );
+  }
+
+  async renamePosition(actor: UserActor, id: string, title: string): Promise<Position> {
+    this.access.assertCompany(actor, 'org.update');
+    const position = await this.position(actor.companyId, id);
+    if (position.archivedAt) {
+      throw AppError.conflict('position_archived', 'This position is archived');
+    }
+    return this.prisma.client.position.update({
+      where: { companyId_id: { companyId: actor.companyId, id } },
+      data: { title },
+      select: positionFields,
+    });
+  }
+
+  /** People who hold it keep it. It can no longer be given to someone else. */
+  async archivePosition(actor: UserActor, id: string): Promise<void> {
+    this.access.assertCompany(actor, 'org.update');
+    await this.position(actor.companyId, id);
+    await this.prisma.client.position.updateMany({
+      where: { companyId: actor.companyId, id, archivedAt: null },
+      data: { archivedAt: this.clock.now() },
+    });
+  }
+
   private async department(companyId: string, id: string) {
     const row = await this.prisma.client.department.findUnique({
       where: { companyId_id: { companyId, id } },
     });
     if (!row) throw AppError.notFound('The department');
+    return row;
+  }
+
+  private async position(companyId: string, id: string) {
+    const row = await this.prisma.client.position.findUnique({
+      where: { companyId_id: { companyId, id } },
+    });
+    if (!row) throw AppError.notFound('The position');
     return row;
   }
 }

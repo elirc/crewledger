@@ -24,6 +24,8 @@ A cell says **whose** records the role may act on.
 - Someone who has left keeps only the **employee** role, from the first day they are no longer
   employed. They can still read their own payslips until the account is closed.
 - No scope except `all` ever reaches into another company.
+- For `org.update`, an HR partner's `dept` means the assigned departments themselves and
+  everything below them. Positions are shared by the whole company, so changing one needs `company`.
 - `pay_details.update` lets employees choose their pension rate. The levy category is set by a
   payroll admin.
 

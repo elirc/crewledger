@@ -25,7 +25,9 @@ interface EmployeeOptions {
 export function factories(prisma: PrismaClient) {
   const company = (data: Partial<Prisma.CompanyCreateInput> = {}) => {
     const n = next();
-    return prisma.company.create({ data: { slug: `company-${n}`, name: `Company ${n}`, ...data } });
+    return prisma.company.create({
+      data: { slug: `company-${n}`, name: `Company ${n}`, settings: { create: {} }, ...data },
+    });
   };
 
   const department = (companyId: string, data: { parentId?: string; name?: string } = {}) => {

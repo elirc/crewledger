@@ -1,0 +1,150 @@
+import { Injectable } from '@nestjs/common';
+import type {
+  CreateCompany,
+  Page,
+  PlatformCompany,
+  PlatformCompanyQuery,
+} from '@crewledger/contracts';
+import { Prisma, type CompanyStatus, type Db } from '@crewledger/db';
+import { AccessService } from '../../platform/access.service';
+import type { SystemActor } from '../../platform/actor';
+import { Clock } from '../../platform/clock';
+import { PrismaService } from '../../platform/prisma.service';
+import { AppError } from '../../platform/problem';
+import { CompaniesService } from './companies.service';
+
+/**
+ * What a system administrator can do to a company from outside it. This is the only class
+ * here that touches tables of Identity and Employee records, see docs/domain-map.md.
+ */
+@Injectable()
+export class PlatformCompaniesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: AccessService,
+    private readonly clock: Clock,
+    private readonly companies: CompaniesService,
+  ) {}
+
+  /** Sorted by name. The cursor is the ID of the last company on the previous page. */
+  async list(
+    actor: SystemActor,
+    { cursor, limit }: PlatformCompanyQuery,
+  ): Promise<Page<PlatformCompany>> {
+    this.access.assertPlatform(actor, 'company.read');
+    const after = cursor
+      ? Prisma.sql`WHERE (c.name, c.id) > (SELECT name, id FROM companies WHERE id = ${cursor}::uuid)`
+      : Prisma.empty;
+    const rows = await this.summaries(
+      this.prisma.client,
+      Prisma.sql`${after} ORDER BY c.name, c.id LIMIT ${limit + 1}`,
+    );
+    const items = rows.slice(0, limit);
+    return { items, nextCursor: rows.length > limit ? items.at(-1)!.id : null };
+  }
+
+  async create(actor: SystemActor, input: CreateCompany): Promise<PlatformCompany> {
+    this.access.assertPlatform(actor, 'company.create');
+    const { admin, ...company } = input;
+    await this.companies.assertTimeZone(company.timeZone);
+
+    return this.prisma.transaction(async (tx) => {
+      // Skipping duplicates leaves the decision to the unique index. Looking first would let
+      // two requests at the same moment both pass, and one of them would end in a 500.
+      const [created] = await tx.company.createManyAndReturn({
+        data: [company],
+        skipDuplicates: true,
+      });
+      if (!created) {
+        throw AppError.conflict('slug_taken', 'Another company already uses this short name');
+      }
+      const companyId = created.id;
+      await tx.companySettings.create({ data: { companyId } });
+
+      const [user] = await tx.user.createManyAndReturn({
+        data: [{ companyId, email: admin.email, displayName: admin.displayName }],
+        skipDuplicates: true,
+      });
+      if (!user) {
+        throw AppError.conflict('email_taken', 'This email address already has an account');
+      }
+      await tx.userRole.create({ data: { userId: user.id, role: 'company_admin' } });
+      await this.audit(tx, actor, companyId, 'company.created', { firstAdminId: user.id });
+      return this.summary(tx, companyId);
+    });
+  }
+
+  /** Doing it twice changes nothing the second time. */
+  async setStatus(
+    actor: SystemActor,
+    companyId: string,
+    status: CompanyStatus,
+  ): Promise<PlatformCompany> {
+    this.access.assertPlatform(actor, 'company.update');
+    return this.prisma.transaction(async (tx) => {
+      const { count } = await tx.company.updateMany({
+        where: { id: companyId, status: { not: status } },
+        data: { status },
+      });
+      if (count === 1) {
+        // Also on the way back. Someone who was signing in while the company was suspended may
+        // have left a session behind, and it must not come to life now.
+        await tx.session.updateMany({
+          where: { revokedAt: null, user: { companyId } },
+          data: { revokedAt: this.clock.now() },
+        });
+        const action = status === 'suspended' ? 'company.suspended' : 'company.reactivated';
+        await this.audit(tx, actor, companyId, action);
+      }
+      return this.summary(tx, companyId);
+    });
+  }
+
+  private async summary(db: Db, companyId: string): Promise<PlatformCompany> {
+    const [row] = await this.summaries(db, Prisma.sql`WHERE c.id = ${companyId}::uuid`);
+    if (!row) throw AppError.notFound('The company');
+    return row;
+  }
+
+  /** Counts only. A name or an email address of an employee must never leave this query. */
+  private async summaries(db: Db, rest: Prisma.Sql): Promise<PlatformCompany[]> {
+    const rows = await db.$queryRaw<(Omit<PlatformCompany, 'createdAt'> & { createdAt: Date })[]>`
+      SELECT c.id, c.slug, c.name, c.time_zone AS "timeZone", c.currency,
+        c.status::text AS status, c.created_at AS "createdAt",
+        (
+          SELECT count(*)::int FROM employees e
+          WHERE e.company_id = c.id AND e.start_date <= day.today
+            AND (e.end_date IS NULL OR e.end_date > day.today)
+        ) AS "employeeCount",
+        (
+          SELECT count(*)::int FROM users u
+          WHERE u.company_id = c.id AND u.disabled_at IS NULL
+        ) AS "userCount"
+      FROM companies c
+      CROSS JOIN LATERAL (
+        SELECT (${this.clock.now()}::timestamptz AT TIME ZONE c.time_zone)::date AS today
+      ) AS day
+      ${rest}`;
+    return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+  }
+
+  private async audit(
+    tx: Db,
+    actor: SystemActor,
+    companyId: string,
+    action: string,
+    details: Prisma.InputJsonObject = {},
+  ): Promise<void> {
+    await tx.auditEntry.create({
+      data: {
+        companyId,
+        actorId: actor.userId,
+        actorType: actor.type,
+        action,
+        targetType: 'company',
+        targetId: companyId,
+        details,
+      },
+    });
+  }
+}

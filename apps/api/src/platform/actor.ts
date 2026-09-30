@@ -55,6 +55,11 @@ export const CurrentUser = createParamDecorator((_: unknown, context: ExecutionC
   requireUser(actorOf(context)),
 );
 
+/** The signed-in system administrator. Only for routes with `@Allow('system')`. */
+export const CurrentSystemAdmin = createParamDecorator((_: unknown, context: ExecutionContext) =>
+  requireSystem(actorOf(context)),
+);
+
 export const CurrentActor = createParamDecorator((_: unknown, context: ExecutionContext) =>
   actorOf(context),
 );
@@ -84,5 +89,11 @@ export class ActorGuard implements CanActivate {
 export function requireUser(actor: Actor): UserActor {
   if (actor.type === 'guest') throw AppError.unauthenticated();
   if (actor.type !== 'user') throw AppError.forbidden();
+  return actor;
+}
+
+export function requireSystem(actor: Actor): SystemActor {
+  if (actor.type === 'guest') throw AppError.unauthenticated();
+  if (actor.type !== 'system') throw AppError.forbidden();
   return actor;
 }

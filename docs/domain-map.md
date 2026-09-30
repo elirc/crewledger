@@ -25,6 +25,13 @@ answer "whose manager is this?" and "which departments?", platform code **reads*
 that it does not own: `manager_assignments`, `job_assignments`, `departments` and
 `hr_partner_departments`. It never writes them.
 
+Companies is the other exception. Opening a company creates its first administrator, and
+suspending one ends its sessions. Both have to happen in the same transaction as the change
+to the company, and Identity depends on Companies, so Companies cannot call it. For these two
+cases, and to count people and accounts for system administrators, `PlatformCompaniesService`
+works on `users`, `user_roles`, `sessions` and `employees` itself. Nothing else in the module
+may.
+
 ## Who depends on whom
 
 ```mermaid

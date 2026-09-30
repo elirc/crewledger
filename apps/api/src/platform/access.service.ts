@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@crewledger/db';
 import { scopesFor, type Permission } from '@crewledger/permissions';
-import type { UserActor } from './actor';
+import type { SystemActor, UserActor } from './actor';
 import { AppError } from './problem';
 import { PrismaService } from './prisma.service';
 
@@ -21,6 +21,11 @@ export class AccessService {
   /** For things that are not about one employee, such as company settings. */
   assertCompany(actor: UserActor, permission: Permission): void {
     if (!scopesFor(actor.roles, permission).has('company')) throw AppError.forbidden();
+  }
+
+  /** For what a system administrator does to a company from outside it. See ADR 2. */
+  assertPlatform(actor: SystemActor, permission: Permission): void {
+    if (!scopesFor(actor.roles, permission).has('all')) throw AppError.forbidden();
   }
 
   /** True when the actor holds the permission for at least one person. */

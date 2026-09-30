@@ -1,27 +1,42 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   createDepartmentSchema,
   createPositionSchema,
   idSchema,
   moveDepartmentSchema,
+  orgChartQuerySchema,
   renameDepartmentSchema,
   renamePositionSchema,
   type CreateDepartment,
   type CreatePosition,
   type DepartmentTree,
   type MoveDepartment,
+  type OrgChartLevel,
+  type OrgChartQuery,
   type PositionList,
   type RenameDepartment,
   type RenamePosition,
 } from '@crewledger/contracts';
 import { Allow, CurrentUser, type UserActor } from '../../platform/actor';
 import { zod } from '../../platform/validation';
+import { OrgChartService } from './org-chart.service';
 import { OrgService } from './org.service';
 
 @Controller('api/app/org')
 @Allow('user')
 export class OrgController {
-  constructor(private readonly org: OrgService) {}
+  constructor(
+    private readonly org: OrgService,
+    private readonly chart: OrgChartService,
+  ) {}
+
+  @Get('chart')
+  async chartLevel(
+    @CurrentUser() actor: UserActor,
+    @Query(zod(orgChartQuerySchema)) query: OrgChartQuery,
+  ): Promise<OrgChartLevel> {
+    return { items: await this.chart.level(actor, query.managerId) };
+  }
 
   @Get('departments')
   async departments(@CurrentUser() actor: UserActor): Promise<DepartmentTree> {

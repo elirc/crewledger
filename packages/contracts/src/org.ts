@@ -51,3 +51,20 @@ export type CreatePosition = z.infer<typeof createPositionSchema>;
 
 export const renamePositionSchema = z.strictObject({ title: nameSchema });
 export type RenamePosition = z.infer<typeof renamePositionSchema>;
+
+export const orgChartQuerySchema = z.strictObject({ managerId: idSchema.optional() });
+export type OrgChartQuery = z.infer<typeof orgChartQuerySchema>;
+
+/** Everyone in the company can open the chart, so nothing private belongs here. */
+export const orgChartEntrySchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  positionTitle: z.string().nullable(),
+  departmentName: z.string().nullable(),
+  directReports: z.number().int(),
+});
+export type OrgChartEntry = z.infer<typeof orgChartEntrySchema>;
+
+export interface OrgChartLevel {
+  items: OrgChartEntry[];
+}

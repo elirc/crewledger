@@ -26,6 +26,10 @@ interface ExporterResult {
 export class JournalExportService implements OnApplicationShutdown {
   /**
    * The journal of one company for the days in [from, to).
+   *
+   * This does not check who is asking. The caller has to, with the same care as for a payslip,
+   * because a total can be the pay of one person.
+   *
    * It only reads. Whoever delivers the file records that in `exported_at`.
    */
   async export(

@@ -11,6 +11,12 @@ export const signInSchema = z.strictObject({
 });
 export type SignIn = z.infer<typeof signInSchema>;
 
+export const changePasswordSchema = z.strictObject({
+  currentPassword: passwordSchema.min(1),
+  newPassword: passwordSchema.min(12, 'Use at least 12 characters'),
+});
+export type ChangePassword = z.infer<typeof changePasswordSchema>;
+
 export const roleSchema = z.enum([
   'employee',
   'manager',

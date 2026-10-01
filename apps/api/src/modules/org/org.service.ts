@@ -82,14 +82,6 @@ export class OrgService {
     for (const touched of [id, department.parentId, parentId]) {
       await this.access.assertDepartment(actor, 'org.update', touched);
     }
-    const own = await this.access.assignedDepartments(actor);
-    if (parentId !== null && own.includes(parentId) && !own.includes(id)) {
-      throw new AppError(
-        403,
-        'own_departments',
-        'Someone else has to move a department into the ones you look after',
-      );
-    }
     return this.prisma.transaction(async (tx) => {
       const tree = await lockTree(tx, companyId);
       assertOpen(tree, id);
@@ -99,6 +91,20 @@ export class OrgService {
         throw AppError.conflict(
           'department_changed',
           'Someone else has just moved this department. Reload and try again',
+        );
+      }
+      // Decided on the locked tree. AccessService answered before the lock, and a department
+      // further up may have moved since then.
+      const assigned = await tx.hrPartnerDepartment.findMany({
+        where: { companyId, userId: actor.userId },
+        select: { departmentId: true },
+      });
+      const own = new Set(assigned.flatMap((row) => [...withDescendants(tree, row.departmentId)]));
+      if (parentId !== null && own.has(parentId) && !own.has(id)) {
+        throw new AppError(
+          403,
+          'own_departments',
+          'Someone else has to move a department into the ones you look after',
         );
       }
       if (parentId !== null && withDescendants(tree, id).has(parentId)) {

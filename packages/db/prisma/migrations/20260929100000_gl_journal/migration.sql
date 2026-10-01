@@ -18,6 +18,7 @@ CREATE TABLE "gl_journal_entries" (
     "debit_minor" BIGINT NOT NULL DEFAULT 0,
     "credit_minor" BIGINT NOT NULL DEFAULT 0,
     "batch_ref" TEXT NOT NULL,
+    "line_no" INTEGER NOT NULL,
     "exported_at" TIMESTAMPTZ(3),
 
     CONSTRAINT "gl_journal_entries_pkey" PRIMARY KEY ("id")
@@ -28,6 +29,9 @@ CREATE UNIQUE INDEX "gl_accounts_company_id_code_key" ON "gl_accounts"("company_
 
 -- CreateIndex
 CREATE INDEX "gl_journal_entries_company_id_entry_date_idx" ON "gl_journal_entries"("company_id", "entry_date");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "gl_journal_entries_company_id_batch_ref_line_no_key" ON "gl_journal_entries"("company_id", "batch_ref", "line_no");
 
 -- AddForeignKey
 ALTER TABLE "gl_accounts" ADD CONSTRAINT "gl_accounts_company_id_fkey" FOREIGN KEY ("company_id") REFERENCES "companies"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

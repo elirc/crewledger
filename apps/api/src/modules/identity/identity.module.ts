@@ -10,5 +10,6 @@ import { SignInService } from './sign-in.service';
 @Module({
   controllers: [AuthController, MeController],
   providers: [AttemptLimiter, IdentityService, PasswordService, SessionsService, SignInService],
+  exports: [IdentityService],
 })
 export class IdentityModule {}

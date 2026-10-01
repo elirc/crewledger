@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import type { Db } from '@crewledger/db';
 import { Clock } from '../../platform/clock';
 import { PrismaService } from '../../platform/prisma.service';
 import { hashToken, SessionMiddleware } from '../../platform/session';
@@ -43,6 +44,14 @@ export class SessionsService {
   async revoke(token: string): Promise<void> {
     await this.prisma.client.session.updateMany({
       where: { tokenHash: hashToken(token), revokedAt: null },
+      data: { revokedAt: this.clock.now() },
+    });
+  }
+
+  /** Signs the account out everywhere, except in the session that asks for it, if any. */
+  async revokeAll(tx: Db, userId: string, exceptSessionId?: string): Promise<void> {
+    await tx.session.updateMany({
+      where: { userId, revokedAt: null, id: { not: exceptSessionId } },
       data: { revokedAt: this.clock.now() },
     });
   }

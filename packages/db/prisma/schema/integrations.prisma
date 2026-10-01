@@ -13,7 +13,8 @@ model GlAccount {
   @@map("gl_accounts")
 }
 
-/// One side of a posting: a debit or a credit, never both. Totals only, never one person's pay.
+/// One side of a posting: a debit or a credit, never both. It holds totals and no names, but the
+/// total of a small company or of a correction can still be one person's pay.
 model GlJournalEntry {
   id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   companyId   String    @map("company_id") @db.Uuid
@@ -22,14 +23,19 @@ model GlJournalEntry {
   description String
   debitMinor  BigInt    @default(0) @map("debit_minor")
   creditMinor BigInt    @default(0) @map("credit_minor")
-  /// What the entry came from, such as one payroll run.
+  /// What the entry came from. One reference means exactly one payroll run, so a month is not
+  /// enough: it can have two schedules and a correction.
   batchRef    String    @map("batch_ref")
+  /// The place of the entry in its batch. With the key below, a batch that is written again is
+  /// refused. Doubled entries would still balance, so nobody would see them.
+  lineNo      Int       @map("line_no")
   exportedAt  DateTime? @map("exported_at") @db.Timestamptz(3)
 
   company Company   @relation(fields: [companyId], references: [id])
   /// Restrict on update: a new code must not rewrite journals that finance already has.
   account GlAccount @relation(fields: [companyId, accountCode], references: [companyId, code], onUpdate: Restrict)
 
+  @@unique([companyId, batchRef, lineNo])
   @@index([companyId, entryDate])
   @@map("gl_journal_entries")
 }

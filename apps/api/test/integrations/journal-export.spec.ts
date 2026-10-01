@@ -8,6 +8,7 @@ describe('JournalExportService', () => {
   let t: TestApp;
   let journals: JournalExportService;
   let companyId: string;
+  let lineNo = 0;
 
   beforeAll(async () => {
     t = await startApp();
@@ -40,6 +41,7 @@ describe('JournalExportService', () => {
     debitMinor: amounts.debit ?? 0,
     creditMinor: amounts.credit ?? 0,
     batchRef: 'PR-2026-10',
+    lineNo: (lineNo += 1),
   });
 
   /** 1,234.56 of salaries: 1,000.00 is owed to people and 234.56 waits for the levies. */
@@ -176,17 +178,44 @@ describe('JournalExportService', () => {
     expect(files[1]?.text).toContain(other);
   });
 
-  it('cannot store an entry on an account of another company, or one with two sides', async () => {
-    const other = (await t.make.company()).id;
-    await expect(
+  describe('the journal table', () => {
+    const store = (changes: Partial<ReturnType<typeof entry>>) =>
       t.prisma.glJournalEntry.create({
-        data: { ...entry('2026-10-30', '6000', { debit: 1 }), companyId: other },
-      }),
-    ).rejects.toThrow();
-    await expect(
-      t.prisma.glJournalEntry.create({
-        data: entry('2026-10-30', '6000', { debit: 1, credit: 1 }),
-      }),
-    ).rejects.toThrow();
+        data: { ...entry('2026-10-30', '6000', { debit: 1 }), ...changes },
+      });
+
+    it('refuses a line of a batch that is written a second time', async () => {
+      await store({ lineNo: 1 });
+      await store({ lineNo: 2 });
+      await store({ lineNo: 1, batchRef: 'PR-2026-10-C1' });
+      await expect(store({ lineNo: 1 })).rejects.toThrow(
+        /gl_journal_entries_company_id_batch_ref_line_no_key/,
+      );
+    });
+
+    it('refuses an entry on an account of another company', async () => {
+      const other = (await t.make.company()).id;
+      await expect(store({ companyId: other })).rejects.toThrow(
+        /gl_journal_entries_company_id_account_code_fkey/,
+      );
+    });
+
+    it('takes a debit or a credit, not both and not neither', async () => {
+      await store({ debitMinor: 0, creditMinor: 1 });
+      const rule = /gl_journal_entries_one_side/;
+      await expect(store({ debitMinor: 1, creditMinor: 1 })).rejects.toThrow(rule);
+      await expect(store({ debitMinor: 0, creditMinor: 0 })).rejects.toThrow(rule);
+    });
+
+    it('refuses what would not fit in the columns of the file', async () => {
+      await store({ batchRef: 'B'.repeat(16) });
+      await expect(store({ batchRef: 'B'.repeat(17) })).rejects.toThrow(
+        /gl_journal_entries_batch_ref_length/,
+      );
+      const account = (code: string) =>
+        t.prisma.glAccount.create({ data: { companyId, code, name: 'Long code' } });
+      await account('1'.repeat(10));
+      await expect(account('1'.repeat(11))).rejects.toThrow(/gl_accounts_code_length/);
+    });
   });
 });

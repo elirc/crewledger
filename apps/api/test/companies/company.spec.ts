@@ -78,6 +78,25 @@ describe('the company of whoever is signed in', () => {
     expect(await t.prisma.auditEntry.count()).toBe(1);
   });
 
+  it('records what each change replaced, when two admins save at once', async () => {
+    const admins = [await signIn('company_admin'), await signIn('company_admin')];
+    const names = ['Harbour Tea and Coffee', 'Harbour Drinks'];
+    const answers = await Promise.all(
+      admins.map((admin, i) => admin.patch(url).send({ name: names[i] })),
+    );
+    expect(answers.map((res) => res.status)).toEqual([200, 200]);
+
+    const entries = await t.prisma.auditEntry.findMany({ orderBy: { id: 'asc' } });
+    const changes = entries.map(
+      ({ details }) =>
+        (details as { changes: { name: { from: string; to: string } } }).changes.name,
+    );
+    const first = changes.find(({ from }) => from === 'Harbour Tea')!;
+    const second = changes.find(({ from }) => from !== 'Harbour Tea')!;
+    expect(second.from).toBe(first.to);
+    expect((await t.prisma.company.findFirstOrThrow()).name).toBe(second.to);
+  });
+
   it('is not changed by anyone else', async () => {
     const hr = await signIn('hr_partner', 'payroll_admin');
     const res = await hr.patch(url).send({ name: 'Mine now' }).expect(403);

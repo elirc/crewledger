@@ -56,7 +56,7 @@ export class PlatformCompaniesService {
         skipDuplicates: true,
       });
       if (!created) {
-        throw AppError.conflict('slug_taken', 'Another company already uses this short name');
+        throw taken('slug_taken', 'slug', 'Another company already uses this short name');
       }
       const companyId = created.id;
       await tx.companySettings.create({ data: { companyId } });
@@ -66,7 +66,7 @@ export class PlatformCompaniesService {
         skipDuplicates: true,
       });
       if (!user) {
-        throw AppError.conflict('email_taken', 'This email address already has an account');
+        throw taken('email_taken', 'admin.email', 'This email address already has an account');
       }
       await tx.userRole.create({ data: { userId: user.id, role: 'company_admin' } });
       await this.audit(tx, actor, companyId, 'company.created', { firstAdminId: user.id });
@@ -148,3 +148,6 @@ export class PlatformCompaniesService {
     });
   }
 }
+
+const taken = (code: string, path: string, message: string) =>
+  AppError.conflict(code, message, [{ path, message }]);

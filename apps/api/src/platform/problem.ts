@@ -24,8 +24,9 @@ export class AppError extends Error {
   static notFound(what: string) {
     return new AppError(404, 'not_found', `${what} was not found`);
   }
-  static conflict(code: string, message: string) {
-    return new AppError(409, code, message);
+  /** Name the fields when the caller can fix it by typing something else. */
+  static conflict(code: string, message: string, errors?: FieldError[]) {
+    return new AppError(409, code, message, errors);
   }
   static invalid(code: string, message: string, errors?: FieldError[]) {
     return new AppError(422, code, message, errors);

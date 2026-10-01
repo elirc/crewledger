@@ -114,13 +114,19 @@ describe('companies, for system administrators', () => {
       await client.post(url).send(northPier).expect(201);
 
       const sameSlug = { ...northPier, admin: { ...northPier.admin, email: 'b@pier.example' } };
-      expect((await client.post(url).send(sameSlug).expect(409)).body.code).toBe('slug_taken');
+      expect((await client.post(url).send(sameSlug).expect(409)).body).toMatchObject({
+        code: 'slug_taken',
+        errors: [{ path: 'slug' }],
+      });
       const sameEmail = {
         ...northPier,
         slug: 'south-pier',
         admin: { ...northPier.admin, email: 'ADA@north-pier.example' },
       };
-      expect((await client.post(url).send(sameEmail).expect(409)).body.code).toBe('email_taken');
+      expect((await client.post(url).send(sameEmail).expect(409)).body).toMatchObject({
+        code: 'email_taken',
+        errors: [{ path: 'admin.email' }],
+      });
       expect(await t.prisma.company.count()).toBe(1);
       expect(await t.prisma.companySettings.count()).toBe(1);
     });

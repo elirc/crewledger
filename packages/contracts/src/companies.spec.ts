@@ -9,8 +9,9 @@ describe('time zones', () => {
     (name) => expect(accepts(timeZoneSchema, name)).toBe(true),
   );
 
-  it.each(['+01:00', 'EST', 'Mars/Olympus', 'america/chicago', ''])('refuses "%s"', (name) =>
-    expect(accepts(timeZoneSchema, name)).toBe(false),
+  it.each(['+01:00', 'EST', 'Etc/GMT+5', 'Etc/GMT-5', 'Mars/Olympus', 'america/chicago', ''])(
+    'refuses "%s"',
+    (name) => expect(accepts(timeZoneSchema, name)).toBe(false),
   );
 });
 

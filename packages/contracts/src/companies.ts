@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { idSchema, pageQuerySchema } from './common';
 
-const nameSchema = z.string().trim().min(1, 'Enter a name').max(120);
+const nameSchema = z.string().trim().min(1, 'Enter a name').max(120, 'Use at most 120 characters');
 
 /**
  * Region and city. Intl also takes an offset such as "+01:00", which would be wrong for half
- * the year in most places. The API checks that the database knows the name as well.
+ * the year in most places. "Etc/GMT+5" is one as well, and means five hours behind UTC, not
+ * ahead. The API checks that the database knows the name too.
  */
 export const timeZoneSchema = z
   .string()
@@ -65,18 +66,22 @@ export type PlatformCompanyQuery = z.infer<typeof platformCompanyQuerySchema>;
 export const createCompanySchema = z.strictObject({
   slug: z
     .string()
-    .min(2)
-    .max(40)
+    .min(2, 'Use at least 2 characters')
+    .max(40, 'Use at most 40 characters')
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lowercase letters, digits and single hyphens'),
   name: nameSchema,
   timeZone: timeZoneSchema,
   currency: currencySchema,
   /** The first company admin, who signs in after a password reset. */
-  admin: z.strictObject({ email: z.email().max(254), displayName: nameSchema }),
+  admin: z.strictObject({
+    email: z.email('Enter an email address').max(254, 'This email address is too long'),
+    displayName: nameSchema,
+  }),
 });
 export type CreateCompany = z.infer<typeof createCompanySchema>;
 
 function isTimeZone(value: string): boolean {
+  if (value.startsWith('Etc/')) return value === 'Etc/UTC';
   if (!/^[A-Z][\w+-]*(\/[\w+-]+)+$/.test(value)) return false;
   try {
     new Intl.DateTimeFormat('en', { timeZone: value });

@@ -25,9 +25,9 @@ A cell says **whose** records the role may act on.
   employed. They can still read their own payslips until the account is closed.
 - No scope except `all` ever reaches into another company.
 - For `org.update`, an HR partner's `dept` means the assigned departments themselves and
-  everything below them. Moving or archiving a department also changes its parent, so they
-  need to look after both. Positions are shared by the whole company, so changing one needs
-  `company`.
+  everything below them. Moving a department also needs its old and its new parent, and
+  archiving one needs its parent. Positions are shared by the whole company, so changing one
+  needs `company`.
 - `pay_details.update` lets employees choose their pension rate. The levy category is set by a
   payroll admin.
 
@@ -115,7 +115,8 @@ A company admin sees nobody's pay, and also manages things that could open it. S
 - **Reporting lines.** Nobody can put a person into their own reporting line. Someone else
   with the permission has to do it.
 - **Departments.** Nobody can move a department into the ones they look after as an HR
-  partner, even if they are a company admin as well. Someone else has to do it.
+  partner, unless they look after that department already. Nobody can change which departments
+  they are assigned to. Both hold for a company admin too. Someone else has to do it.
 - **API keys.** No scope of the public API returns a named person's pay.
 - **Documents.** A document marked as being about pay, such as a contract, also needs
   `compensation.read`.

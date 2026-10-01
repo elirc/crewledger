@@ -1,5 +1,6 @@
 import { toDate } from '@crewledger/dates';
 import type { DepartmentNode } from '@crewledger/contracts';
+import type { Db } from '@crewledger/db';
 import type { Response } from 'supertest';
 import { startApp, type TestApp } from '../app';
 
@@ -47,6 +48,23 @@ describe('departments', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     throw new Error('nobody waited for a lock');
+  };
+
+  /** Sends a request that still sees the tree before a change, and waits until it is made. */
+  const overtakenBy = async (
+    change: (tx: Db) => Promise<unknown>,
+    send: () => PromiseLike<Response>,
+  ) => {
+    let answer: Promise<Response> | undefined;
+    await t.prisma.$transaction(
+      async (tx) => {
+        await change(tx);
+        answer = Promise.resolve(send());
+        await someoneWaitsForALock();
+      },
+      { timeout: 20_000 },
+    );
+    return answer!;
   };
 
   it('are a tree, sorted by name, without the archived ones', async () => {
@@ -136,20 +154,10 @@ describe('departments', () => {
   });
 
   it('are not moved when someone else moved them a moment earlier', async () => {
-    let answer: Promise<Response> | undefined;
-    await t.prisma.$transaction(
-      async (tx) => {
-        await tx.department.update({
-          where: { id: warehouse.id },
-          data: { parentId: finance.id },
-        });
-        // This one still sees the old parent, and then waits for the change above.
-        answer = Promise.resolve(admin.post(url(warehouse.id, '/move')).send({ parentId: null }));
-        await someoneWaitsForALock();
-      },
-      { timeout: 20_000 },
+    const res = await overtakenBy(
+      (tx) => tx.department.update({ where: { id: warehouse.id }, data: { parentId: finance.id } }),
+      () => admin.post(url(warehouse.id, '/move')).send({ parentId: null }),
     );
-    const res = await answer!;
     expect([res.status, res.body.code]).toEqual([409, 'department_changed']);
     expect(await tree()).toEqual([['Finance', ['Warehouse']], 'Operations']);
   });
@@ -242,6 +250,18 @@ describe('departments', () => {
       expect((await move(cold.id, finance.id)).status).toBe(200);
     });
 
+    it('cannot be changed by a former HR partner', async () => {
+      const employee = await t.make.employee(companyId, { endDate: '2025-03-01' });
+      const former = await t.as(
+        await t.make.user(companyId, {
+          employee,
+          roles: ['hr_partner'],
+          hrDepartmentIds: [warehouse.id],
+        }),
+      );
+      await former.patch(url(warehouse.id)).send({ name: 'Mine' }).expect(403);
+    });
+
     it('cannot be moved into their own, even by a company admin', async () => {
       const both = await t.as(
         await t.make.user(companyId, {
@@ -258,6 +278,28 @@ describe('departments', () => {
       await both.post(url(finance.id, '/move')).send({ parentId: ops.id }).expect(200);
       await both.post(url(cold.id, '/move')).send({ parentId: null }).expect(200);
       await admin.post(url(finance.id, '/move')).send({ parentId: warehouse.id }).expect(200);
+    });
+
+    it('cannot be moved into their own while something else is moved into it', async () => {
+      const cold = await t.make.department(companyId, { parentId: warehouse.id });
+      const freezer = await t.make.department(companyId, { parentId: cold.id });
+      const both = await t.as(
+        await t.make.user(companyId, {
+          roles: ['company_admin', 'hr_partner'],
+          hrDepartmentIds: [warehouse.id],
+        }),
+      );
+      const res = await overtakenBy(
+        async (tx) => {
+          await tx.department.update({ where: { id: cold.id }, data: { parentId: null } });
+          await tx.department.update({
+            where: { id: finance.id },
+            data: { parentId: freezer.id },
+          });
+        },
+        () => both.post(url(freezer.id, '/move')).send({ parentId: warehouse.id }),
+      );
+      expect([res.status, res.body.code]).toEqual([403, 'own_departments']);
     });
   });
 });

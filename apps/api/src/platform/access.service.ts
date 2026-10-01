@@ -31,6 +31,9 @@ export class AccessService {
   /**
    * For things that belong to a department, such as its name. Null means the top of the
    * company, which an HR partner does not reach through any department.
+   *
+   * Load the department with the company's ID first. The `company` scope says yes to any ID,
+   * also to one from another company.
    */
   async assertDepartment(
     actor: UserActor,

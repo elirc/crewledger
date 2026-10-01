@@ -1,5 +1,6 @@
 import { toDate } from '@crewledger/dates';
 import type { DepartmentNode } from '@crewledger/contracts';
+import type { Response } from 'supertest';
 import { startApp, type TestApp } from '../app';
 
 describe('departments', () => {
@@ -35,6 +36,17 @@ describe('departments', () => {
       nodes.map((n) => (n.children.length > 0 ? [n.name, outline(n.children)] : n.name));
     const res = await admin.get('/api/app/org/departments').expect(200);
     return outline(res.body.items as DepartmentNode[]);
+  };
+
+  const someoneWaitsForALock = async () => {
+    for (let tries = 0; tries < 200; tries += 1) {
+      const [row] = await t.prisma.$queryRaw<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      if (row!.waiting > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error('nobody waited for a lock');
   };
 
   it('are a tree, sorted by name, without the archived ones', async () => {
@@ -123,6 +135,25 @@ describe('departments', () => {
     expect(answers.map((res) => res.status).sort()).toEqual([200, 409]);
   });
 
+  it('are not moved when someone else moved them a moment earlier', async () => {
+    let answer: Promise<Response> | undefined;
+    await t.prisma.$transaction(
+      async (tx) => {
+        await tx.department.update({
+          where: { id: warehouse.id },
+          data: { parentId: finance.id },
+        });
+        // This one still sees the old parent, and then waits for the change above.
+        answer = Promise.resolve(admin.post(url(warehouse.id, '/move')).send({ parentId: null }));
+        await someoneWaitsForALock();
+      },
+      { timeout: 20_000 },
+    );
+    const res = await answer!;
+    expect([res.status, res.body.code]).toEqual([409, 'department_changed']);
+    expect(await tree()).toEqual([['Finance', ['Warehouse']], 'Operations']);
+  });
+
   describe('when archived', () => {
     it('must not have departments inside', async () => {
       const res = await admin.post(url(ops.id, '/archive')).expect(409);
@@ -191,6 +222,8 @@ describe('departments', () => {
       const partner = await partnerOf(warehouse.id);
       await partner.patch(url(ops.id)).send({ name: 'Mine' }).expect(403);
       await partner.post(url(finance.id, '/archive')).expect(403);
+      // Their own department would disappear from Operations, which they do not look after.
+      await partner.post(url(warehouse.id, '/archive')).expect(403);
       for (const parentId of [ops.id, null]) {
         const body = { code: 'NEW', name: 'New', parentId };
         await partner.post('/api/app/org/departments').send(body).expect(403);
@@ -207,6 +240,24 @@ describe('departments', () => {
       expect((await move(cold.id, null)).status).toBe(403);
       expect((await move(warehouse.id, finance.id)).status).toBe(403);
       expect((await move(cold.id, finance.id)).status).toBe(200);
+    });
+
+    it('cannot be moved into their own, even by a company admin', async () => {
+      const both = await t.as(
+        await t.make.user(companyId, {
+          roles: ['company_admin', 'hr_partner'],
+          hrDepartmentIds: [warehouse.id],
+        }),
+      );
+      const cold = await t.make.department(companyId, { parentId: warehouse.id });
+      for (const parentId of [warehouse.id, cold.id]) {
+        const res = await both.post(url(finance.id, '/move')).send({ parentId }).expect(403);
+        expect(res.body.code).toBe('own_departments');
+      }
+      // Anywhere else is fine, and someone else may do it.
+      await both.post(url(finance.id, '/move')).send({ parentId: ops.id }).expect(200);
+      await both.post(url(cold.id, '/move')).send({ parentId: null }).expect(200);
+      await admin.post(url(finance.id, '/move')).send({ parentId: warehouse.id }).expect(200);
     });
   });
 });

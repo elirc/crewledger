@@ -71,6 +71,9 @@ export class OrgService {
   /**
    * An HR partner may rearrange what is below their departments. The department they are
    * assigned to stays where it is, because its place is up to whoever looks after the parent.
+   *
+   * Looking after a department opens the pay of the people in it. So nobody moves one into
+   * their own, even with the `company` scope. Someone else has to do that.
    */
   async moveDepartment(actor: UserActor, id: string, parentId: string | null): Promise<Department> {
     const { companyId } = actor;
@@ -78,6 +81,14 @@ export class OrgService {
     if (parentId !== null) await this.department(companyId, parentId);
     for (const touched of [id, department.parentId, parentId]) {
       await this.access.assertDepartment(actor, 'org.update', touched);
+    }
+    const own = await this.access.assignedDepartments(actor);
+    if (parentId !== null && own.includes(parentId) && !own.includes(id)) {
+      throw new AppError(
+        403,
+        'own_departments',
+        'Someone else has to move a department into the ones you look after',
+      );
     }
     return this.prisma.transaction(async (tx) => {
       const tree = await lockTree(tx, companyId);
@@ -104,11 +115,16 @@ export class OrgService {
     });
   }
 
-  /** Archiving twice is fine. Only an empty department can go. */
+  /**
+   * Archiving twice is fine. Only an empty department can go. It disappears from its parent,
+   * so an HR partner has to look after that one too, the same as for a move.
+   */
   async archiveDepartment(actor: UserActor, id: string): Promise<void> {
     const { companyId } = actor;
-    await this.department(companyId, id);
-    await this.access.assertDepartment(actor, 'org.update', id);
+    const department = await this.department(companyId, id);
+    for (const touched of [id, department.parentId]) {
+      await this.access.assertDepartment(actor, 'org.update', touched);
+    }
     await this.prisma.transaction(async (tx) => {
       const tree = await lockTree(tx, companyId);
       if (tree.find((row) => row.id === id)?.archivedAt) return;

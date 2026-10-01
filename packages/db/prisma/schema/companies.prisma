@@ -30,7 +30,8 @@ model Company {
 /// What a company chooses for itself, one typed column per choice. Every company has a row.
 model CompanySettings {
   companyId    String @id @map("company_id") @db.Uuid
-  /// 1 is Monday and 7 is Sunday, as in ISO 8601.
+  /// 1 is Monday and 7 is Sunday, as in ISO 8601. For showing weeks only. A change here has
+  /// no date, so anything that is paid by the week has to keep the days of that week itself.
   weekStartsOn Int    @default(1) @map("week_starts_on") @db.SmallInt
 
   company Company @relation(fields: [companyId], references: [id])

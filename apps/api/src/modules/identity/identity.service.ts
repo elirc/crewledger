@@ -50,6 +50,14 @@ export class IdentityService {
   /**
    * Gives an employee an account, without a password and without assigned roles. Returns
    * the user's ID.
+   *
+   * Let `account_exists` end your transaction. PostgreSQL refuses every further statement
+   * in it, so catching the error and carrying on does not work.
+   *
+   * A closed account still counts, both for the employee record and for the address, which
+   * is unique across companies. So this refuses someone who comes back. Opening the old
+   * account here would silently bring back its password and its roles, and rehiring needs
+   * its own method that removes both.
    */
   async createAccount(tx: Db, companyId: string, account: NewAccount): Promise<string> {
     const { employeeId, email, displayName } = account;

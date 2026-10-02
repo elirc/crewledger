@@ -3,6 +3,7 @@ import { hashPassword, type User } from '@crewledger/db';
 import { SessionsService } from '../../src/modules/identity/sessions.service';
 import { Clock } from '../../src/platform/clock';
 import { ENV, type Env } from '../../src/platform/env';
+import { PrismaService } from '../../src/platform/prisma.service';
 import { RedisService } from '../../src/platform/redis.service';
 import { SessionMiddleware } from '../../src/platform/session';
 import { startApp, type TestApp } from '../app';
@@ -45,6 +46,13 @@ describe('signing in and out', () => {
     (res.headers['set-cookie'] as string[] | undefined)?.[0] ?? '';
   const resolve = (cookie: string) =>
     t.app.get(SessionMiddleware).resolve(/cl_session=([^;]+)/.exec(cookie)![1]!);
+
+  const someoneWaitsForALock = async () => {
+    const waiting = await t.prisma.$queryRaw<unknown[]>`
+      SELECT 1 FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+    return waiting.length > 0;
+  };
 
   it('sets a cookie that scripts cannot read and that lasts 12 hours', async () => {
     const user = await account();
@@ -178,6 +186,23 @@ describe('signing in and out', () => {
     expect(await sessions.open(user.id, await hashPassword('the one before'))).toBeNull();
     expect(await t.prisma.session.count()).toBe(0);
     expect(await sessions.open(user.id, passwordHash)).not.toBeNull();
+  });
+
+  it('waits for a password change that is under way', async () => {
+    const user = await account();
+    const sessions = t.app.get(SessionsService);
+    let opening: Promise<string | null> | undefined;
+    let settled = false;
+    await t.app.get(PrismaService).transaction(async (tx) => {
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash: 'a new one' } });
+      opening = sessions.open(user.id, passwordHash).finally(() => (settled = true));
+      while (!settled && !(await someoneWaitsForALock())) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await sessions.revokeAll(tx, user.id);
+    });
+    expect(await opening).toBeNull();
+    expect(await t.prisma.session.count({ where: { revokedAt: null } })).toBe(0);
   });
 
   it('refuses a body that is not an email address and a password', async () => {

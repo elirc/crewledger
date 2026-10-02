@@ -134,6 +134,24 @@ describe('signing in and out', () => {
     await signIn((await account()).email).expect(204);
   });
 
+  it('allows a hundred attempts on one account, however many addresses they come from', async () => {
+    const { email } = await account();
+    const from = (n: number, secret?: string) => signIn(email, secret, `198.51.100.${n}`);
+    // Real hashing would take longer than the test may.
+    jest
+      .spyOn(crypto, 'scrypt')
+      .mockImplementation((_password, _salt, length, _options, done) =>
+        done(null, Buffer.alloc(length)),
+      );
+    const guesses = await Promise.all(Array.from({ length: 101 }, (_, n) => from(n, 'a guess')));
+    expect(guesses.filter((res) => res.status === 401)).toHaveLength(100);
+    expect(guesses.filter((res) => res.status === 429)).toHaveLength(1);
+    jest.restoreAllMocks();
+
+    await from(200, password).expect(429);
+    await signIn((await account()).email, password, '198.51.100.200').expect(204);
+  });
+
   it('starts counting again after a successful sign-in', async () => {
     const { email } = await account();
     const fail = (times: number) =>

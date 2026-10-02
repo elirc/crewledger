@@ -3,7 +3,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppError } from '../../platform/problem';
 import { RedisService } from '../../platform/redis.service';
 
-const MAX_ATTEMPTS = 10;
 const WINDOW_SECONDS = 15 * 60;
 
 /** Slows down someone who guesses passwords. The window starts at the first attempt. */
@@ -14,8 +13,8 @@ export class AttemptLimiter {
   constructor(private readonly redis: RedisService) {}
 
   /** Call it before checking the password, or parallel guesses would all be let through. */
-  async take(kind: string, subject: string): Promise<void> {
-    if ((await this.count(key(kind, subject))) > MAX_ATTEMPTS) {
+  async take(kind: string, subject: string, limit = 10): Promise<void> {
+    if ((await this.count(key(kind, subject))) > limit) {
       throw new AppError(
         429,
         'too_many_attempts',

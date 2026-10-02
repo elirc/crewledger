@@ -7,6 +7,9 @@ import { PrismaService } from '../../platform/prisma.service';
 import { AttemptLimiter } from './attempt-limiter';
 import { SessionsService } from './sessions.service';
 
+/** For one account, from all addresses together, in the same 15 minutes. */
+const ACCOUNT_LIMIT = 100;
+
 @Injectable()
 export class SignInService implements OnModuleInit {
   /** The hash of a password that nobody knows. */
@@ -29,6 +32,10 @@ export class SignInService implements OnModuleInit {
   async signIn({ email, password }: SignIn, ip: string): Promise<string> {
     const who = `${email} ${ip}`;
     await this.attempts.take('sign-in', who);
+    // Someone with many addresses gets ten guesses from each of them, so there is a ceiling
+    // as well. It is only counted here, so locking a colleague out takes ten addresses, and
+    // it is never cleared, so the owner signing in does not give a guesser new attempts.
+    await this.attempts.take('sign-in-account', email, ACCOUNT_LIMIT);
 
     const user = await this.prisma.client.user.findUnique({
       where: { email },

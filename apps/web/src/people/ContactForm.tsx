@@ -2,7 +2,8 @@ import type { ContactDetails, EmployeePrivate, EmployeeProfile } from '@crewledg
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, ApiError } from '../shared/api';
-import { Button, ErrorMessage, Field } from '../shared/ui';
+import { Field } from '../shared/form';
+import { Button, ErrorMessage } from '../shared/ui';
 
 const contactFields = ['phone', 'personalEmail', 'address'] as const;
 

@@ -1,11 +1,34 @@
+import type { Me } from '@crewledger/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
+import { PERMISSIONS, scopesFor, type Role } from '../../../packages/permissions/src';
 import { routes } from '../src/routes';
 import { createQueryClient } from '../src/shared/query-client';
 
-export function renderRoute(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
+/** What the API says about someone with these roles, worked out from the real matrix. */
+export function meAs(...roles: Role[]): Me {
+  const isSystem = roles.includes('system_admin');
+  const permissions: Me['permissions'] = {};
+  for (const name of PERMISSIONS) {
+    const scopes = [...scopesFor(roles, name)];
+    if (scopes.length > 0) permissions[name] = scopes;
+  }
+  return {
+    user: { id: 'user-petra', email: 'petra.vance@fernhill.example', displayName: 'Petra Vance' },
+    company: isSystem
+      ? null
+      : { id: 'fernhill', name: 'Fernhill Foods', currency: 'USD', timeZone: 'America/Chicago' },
+    employeeId: isSystem ? null : 'petra',
+    roles,
+    today: isSystem ? null : '2026-10-09',
+    permissions,
+  };
+}
+
+/** Pass other routes to try out a shared component inside a router. */
+export function renderRoute(path: string, table: RouteObject[] = routes) {
+  const router = createMemoryRouter(table, { initialEntries: [path] });
   const view = render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -23,9 +46,14 @@ interface Call {
 }
 type Reply = { status: number; body?: unknown };
 
+const whoAsks = 'GET /api/app/me';
+
 /**
  * Answers fetch from a table such as { 'GET /api/app/me': {...} }. A function receives
  * the call and returns a status and a body. Anything not listed fails the test loudly.
+ *
+ * Every page asks who is signed in. A table that does not say gets an employee, and that call
+ * is left out of the list, so tests that count calls only see their own.
  */
 export function mockApi(table: Record<string, unknown | ((call: Call) => Reply)>): Call[] {
   const calls: Call[] = [];
@@ -38,9 +66,10 @@ export function mockApi(table: Record<string, unknown | ((call: Call) => Reply)>
       body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body,
       headers: (init.headers ?? {}) as Record<string, string>,
     };
-    calls.push(call);
-    const entry = table[`${call.method} ${call.path}`];
-    if (entry === undefined) throw new Error(`No mock for ${call.method} ${call.path}`);
+    const route = `${call.method} ${call.path}`;
+    if (route in table || route !== whoAsks) calls.push(call);
+    const entry = table[route] ?? (route === whoAsks ? meAs('employee') : undefined);
+    if (entry === undefined) throw new Error(`No mock for ${route}`);
     const reply: Reply =
       typeof entry === 'function'
         ? (entry as (c: Call) => Reply)(call)

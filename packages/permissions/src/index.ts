@@ -31,6 +31,7 @@ export const matrix = {
   'org.update': ['-', '-', 'dept', '-', 'company', '-'],
   'employee.read': ['company', 'company', 'company', 'company', 'company', '-'],
   'employee.read_private': ['self', '-', 'dept', 'company', 'company', '-'],
+  'employee.read_national_id': ['self', '-', '-', 'company', '-', '-'],
   'employee.update': ['-', '-', 'dept', '-', 'company', '-'],
   'employee.hire': ['-', '-', 'dept', '-', 'company', '-'],
   'employee.terminate': ['-', '-', 'dept', '-', 'company', '-'],

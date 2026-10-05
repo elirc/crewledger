@@ -1,5 +1,6 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
-import { useId } from 'react';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useEffect } from 'react';
+import { NavLink } from 'react-router';
 import { ApiError } from './api';
 
 export function Button({
@@ -24,35 +25,53 @@ export function Button({
   );
 }
 
-export function Field({
-  label,
-  hint,
-  error,
-  ...input
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; error?: string }) {
-  const id = useId();
-  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
+/** The heading of a page, and its name in the browser's tab and history. */
+export function PageHeader({
+  title,
+  lead,
+  children,
+}: {
+  title: string;
+  lead?: ReactNode;
+  /** Buttons for what someone can do on this page. */
+  children?: ReactNode;
+}) {
+  useEffect(() => {
+    document.title = `${title} · Crewledger`;
+  }, [title]);
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {hint && (
-        <p className="field__hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
-      <input
-        {...input}
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={described || undefined}
-      />
-      {error && (
-        <p className="field__error" id={`${id}-error`}>
-          {error}
-        </p>
-      )}
+    <div className="page-header">
+      <div>
+        <h1>{title}</h1>
+        {lead && <p className="lead">{lead}</p>}
+      </div>
+      {children && <div className="page-header__actions">{children}</div>}
     </div>
   );
+}
+
+/** Each tab is a page of its own, so it can be linked to, reloaded and left with Back. */
+export function Tabs({ label, tabs }: { label: string; tabs: { to: string; label: string }[] }) {
+  return (
+    <nav className="tabs" aria-label={label}>
+      {tabs.map((tab) => (
+        <NavLink key={tab.to} to={tab.to} end>
+          {tab.label}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+/** A short state, such as "Waiting". The words have to say it, the colour only helps. */
+export function Badge({
+  tone = 'neutral',
+  children,
+}: {
+  tone?: 'neutral' | 'good' | 'warning' | 'bad';
+  children: ReactNode;
+}) {
+  return <span className={`badge badge--${tone}`}>{children}</span>;
 }
 
 export function Loading({ label = 'Loading' }: { label?: string }) {
@@ -72,11 +91,20 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
   );
 }
 
-export function ErrorMessage({ error, retry }: { error: unknown; retry?: () => void }) {
+export function ErrorMessage({
+  error,
+  retry,
+  children,
+}: {
+  error: unknown;
+  retry?: () => void;
+  children?: ReactNode;
+}) {
   const message = error instanceof ApiError ? error.message : 'Something went wrong.';
   return (
     <div className="alert" role="alert">
       <p>{message}</p>
+      {children}
       {retry && (
         <Button variant="secondary" onClick={retry}>
           Try again

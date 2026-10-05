@@ -3,7 +3,8 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../shared/api';
-import { Button, EmptyState, ErrorMessage, Field, Loading } from '../shared/ui';
+import { Field } from '../shared/form';
+import { Button, EmptyState, ErrorMessage, Loading } from '../shared/ui';
 import { statusLabels } from './status';
 
 const noFilters = { q: '', departmentId: '', status: 'active' };

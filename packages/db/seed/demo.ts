@@ -1,5 +1,6 @@
 import { toDate } from '@crewledger/dates';
 import { hashPassword, type AssignedRole, type PrismaClient } from '../src';
+import { seedHolidayCalendars } from './holidays';
 
 /** Every demo account uses this. It is a local placeholder, not a secret. */
 export const DEMO_PASSWORD = 'crewledger-demo';
@@ -98,12 +99,13 @@ const emailOf = (name: string) => `${name.toLowerCase().replace(' ', '.')}@fernh
 /** One small company that you can read top to bottom, with an account for every role. */
 export async function seedDemo(prisma: PrismaClient) {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
+  const calendars = await seedHolidayCalendars(prisma);
   const company = await prisma.company.create({
     data: {
       slug: 'fernhill',
       name: 'Fernhill Foods',
       timeZone: 'America/Chicago',
-      settings: { create: {} },
+      settings: { create: { holidayCalendarId: calendars.norvale } },
     },
   });
   const companyId = company.id;

@@ -17,6 +17,7 @@ model Company {
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
   settings    CompanySettings?
+  calendars   HolidayCalendar[]
   users       User[]
   departments Department[]
   positions   Position[]
@@ -29,12 +30,43 @@ model Company {
 
 /// What a company chooses for itself, one typed column per choice. Every company has a row.
 model CompanySettings {
-  companyId    String @id @map("company_id") @db.Uuid
+  companyId         String  @id @map("company_id") @db.Uuid
   /// 1 is Monday and 7 is Sunday, as in ISO 8601. For showing weeks only. A change here has
   /// no date, so anything that is paid by the week has to keep the days of that week itself.
-  weekStartsOn Int    @default(1) @map("week_starts_on") @db.SmallInt
+  weekStartsOn      Int     @default(1) @map("week_starts_on") @db.SmallInt
+  /// Shared, or one of the company's own. Null means no public holidays.
+  holidayCalendarId String? @map("holiday_calendar_id") @db.Uuid
 
-  company Company @relation(fields: [companyId], references: [id])
+  company         Company          @relation(fields: [companyId], references: [id])
+  holidayCalendar HolidayCalendar? @relation(fields: [holidayCalendarId], references: [id], onDelete: Restrict)
 
   @@map("company_settings")
+}
+
+model HolidayCalendar {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// Null for a shared calendar, which every company may use and none may change. It rules
+  /// out a composite foreign key to this table, so CalendarService checks the company.
+  companyId String?  @map("company_id") @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company  Company?          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  holidays PublicHoliday[]
+  usedBy   CompanySettings[]
+
+  @@unique([companyId, name])
+  @@map("holiday_calendars")
+}
+
+/// One day of a calendar. The key allows one holiday per day, because each of them is paid.
+model PublicHoliday {
+  calendarId String   @map("calendar_id") @db.Uuid
+  day        DateTime @db.Date
+  name       String
+
+  calendar HolidayCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+
+  @@id([calendarId, day])
+  @@map("public_holidays")
 }

@@ -2,3 +2,4 @@ export * from './common';
 export * from './companies';
 export * from './identity';
 export * from './org';
+export * from './people';

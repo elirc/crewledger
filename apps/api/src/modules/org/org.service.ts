@@ -210,6 +210,37 @@ export class OrgService {
     });
   }
 
+  /** The department itself and everything below it. */
+  async departmentAndBelow(companyId: string, id: string): Promise<string[]> {
+    const tree = await this.prisma.client.department.findMany({
+      where: { companyId },
+      select: { id: true, parentId: true, archivedAt: true },
+    });
+    if (!tree.some((row) => row.id === id)) throw AppError.notFound('The department');
+    return [...withDescendants(tree, id)];
+  }
+
+  /** What to call departments and positions, by ID. Archived ones keep their name. */
+  async labels(
+    companyId: string,
+    { departmentIds, positionIds }: { departmentIds: string[]; positionIds: string[] },
+  ): Promise<Map<string, string>> {
+    const [departments, positions] = await Promise.all([
+      this.prisma.client.department.findMany({
+        where: { companyId, id: { in: departmentIds } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.client.position.findMany({
+        where: { companyId, id: { in: positionIds } },
+        select: { id: true, title: true },
+      }),
+    ]);
+    return new Map([
+      ...departments.map((row) => [row.id, row.name] as const),
+      ...positions.map((row) => [row.id, row.title] as const),
+    ]);
+  }
+
   private async department(companyId: string, id: string) {
     const row = await this.prisma.client.department.findUnique({
       where: { companyId_id: { companyId, id } },

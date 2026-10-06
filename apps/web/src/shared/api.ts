@@ -11,6 +11,11 @@ export class ApiError extends Error {
   }
 }
 
+/** True when there is no session, or not any more. A wrong password is a 401 as well. */
+export function isSignedOut(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'unauthenticated';
+}
+
 interface Options {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;

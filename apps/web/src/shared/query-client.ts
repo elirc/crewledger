@@ -1,8 +1,19 @@
-import { QueryClient } from '@tanstack/react-query';
-import { ApiError } from './api';
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
+import { ApiError, isSignedOut } from './api';
+import { meQuery } from './me';
 
 export function createQueryClient() {
-  return new QueryClient({
+  // A session can end while a page is open. Asking again who is signed in shows the sign-in page.
+  const checkSession = (error: unknown) => {
+    if (isSignedOut(error)) void client.invalidateQueries({ queryKey: meQuery.queryKey });
+  };
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        if (query.queryKey[0] !== meQuery.queryKey[0]) checkSession(error);
+      },
+    }),
+    mutationCache: new MutationCache({ onError: checkSession }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,
@@ -11,4 +22,5 @@ export function createQueryClient() {
       },
     },
   });
+  return client;
 }

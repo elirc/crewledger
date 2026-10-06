@@ -13,7 +13,19 @@ pnpm db:deploy && pnpm seed
 pnpm dev
 ```
 
-Open http://localhost:5180. Mail that the system sends shows up on http://localhost:8031.
+Open http://localhost:5180 and sign in. The seed has an account for every role, all with the
+password `crewledger-demo`:
+
+| Address | Can |
+| --- | --- |
+| `petra.vance@fernhill.example` | What every employee can |
+| `hana.brook@fernhill.example` | The same, and is a manager |
+| `sol.marchetti@fernhill.example` | Look after Operations as an HR partner |
+| `greta.holm@fernhill.example` | Run payroll |
+| `ines.duval@fernhill.example` | Set up the company |
+| `support@crewledger.example` | Look after the platform, outside every company |
+
+Mail that the system sends shows up on http://localhost:8031.
 To run everything in containers instead: `docker compose up --build`.
 
 | Command | What it does |

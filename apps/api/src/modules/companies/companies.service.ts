@@ -5,12 +5,14 @@ import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
+import { CalendarService } from './calendar.service';
 
 @Injectable()
 export class CompaniesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
+    private readonly calendars: CalendarService,
   ) {}
 
   /** For other modules, which have already decided that the caller may know. */
@@ -23,7 +25,8 @@ export class CompaniesService {
     // Written together with the company, so a missing row is a bug and not a default.
     if (!row.settings) throw new Error(`company ${companyId} has no settings`);
     const { id, slug, name, timeZone, currency } = row;
-    return { id, slug, name, timeZone, currency, weekStartsOn: row.settings.weekStartsOn };
+    const { weekStartsOn, holidayCalendarId } = row.settings;
+    return { id, slug, name, timeZone, currency, weekStartsOn, holidayCalendarId };
   }
 
   async read(actor: UserActor): Promise<CompanyDetails> {
@@ -44,10 +47,11 @@ export class CompaniesService {
       const changes = differences(before, change);
       if (Object.keys(changes).length === 0) return before;
 
-      const { weekStartsOn, ...company } = change;
+      const { weekStartsOn, holidayCalendarId, ...company } = change;
+      if (holidayCalendarId) await this.calendars.visible(tx, companyId, holidayCalendarId);
       await tx.company.update({
         where: { id: companyId },
-        data: { ...company, settings: { update: { weekStartsOn } } },
+        data: { ...company, settings: { update: { weekStartsOn, holidayCalendarId } } },
       });
       await tx.auditEntry.create({
         data: {

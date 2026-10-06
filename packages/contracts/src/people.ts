@@ -29,3 +29,39 @@ export const employeeSummarySchema = z.object({
 });
 export type EmployeeSummary = z.infer<typeof employeeSummarySchema>;
 export type EmployeePage = Page<EmployeeSummary>;
+
+export const employeePrivateSchema = z.object({
+  phone: z.string().nullable(),
+  personalEmail: z.string().nullable(),
+  address: z.string().nullable(),
+  birthDate: z.string().nullable(),
+  /** Masked unless the caller may see all of it. */
+  nationalId: z.string().nullable(),
+  endDate: z.string().nullable(),
+});
+export type EmployeePrivate = z.infer<typeof employeePrivateSchema>;
+
+export const employeeProfileSchema = employeeSummarySchema.extend({
+  startDate: z.string(),
+  manager: z.object({ id: idSchema, name: z.string() }).nullable(),
+  /** Left out for people who may not see it. */
+  private: employeePrivateSchema.optional(),
+  isSelf: z.boolean(),
+  canUpdate: z.boolean(),
+});
+export type EmployeeProfile = z.infer<typeof employeeProfileSchema>;
+
+/** Leave a field out to keep it, send null to clear it. */
+export const contactDetailsSchema = z
+  .strictObject({
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?[\d\s().-]{5,30}$/, 'Use digits, spaces and an optional + in front')
+      .nullable(),
+    personalEmail: z.string().trim().max(254).pipe(z.email('Enter an email address')).nullable(),
+    address: z.string().trim().min(1, 'Enter an address').max(300).nullable(),
+  })
+  .partial()
+  .refine((fields) => Object.keys(fields).length > 0, 'Send at least one field');
+export type ContactDetails = z.infer<typeof contactDetailsSchema>;

@@ -135,6 +135,10 @@ export async function seedDemo(prisma: PrismaClient) {
         workEmail: emailOf(person.name),
         startDate: effectiveFrom,
         nationalId: `FAKE-ID-0000${n}`,
+        birthDate: toDate(`19${70 + index * 2}-0${1 + (index % 9)}-15`),
+        phone: `555 ${n}`,
+        personalEmail: `${firstName.toLowerCase()}@home.example`,
+        address: `${index + 1} Test Lane, Fernhill`,
       },
     });
     employeeIds.set(person.name, id);

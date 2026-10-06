@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type {
+  ContactDetails,
   EmployeeListQuery,
   EmployeePage,
+  EmployeePrivate,
+  EmployeeProfile,
   EmployeeSummary,
   EmploymentStatus,
 } from '@crewledger/contracts';
@@ -18,6 +21,7 @@ interface Placement {
   employeeId: string;
   departmentId: string;
   positionId: string;
+  managerId: string | null;
 }
 
 const summaryFields = {
@@ -70,6 +74,60 @@ export class PeopleService {
     };
   }
 
+  async profile(actor: UserActor, id: string): Promise<EmployeeProfile> {
+    await this.access.assert(actor, 'employee.read', id);
+    const { companyId } = actor;
+    const employee = await this.prisma.client.employee.findUniqueOrThrow({
+      where: { companyId_id: { companyId, id } },
+    });
+    const placements = await this.placements(actor, Prisma.sql`e.id = ${id}::uuid`);
+    const [summary] = await this.summaries(actor, [employee], placements);
+    const managerId = placements[0]?.managerId;
+    const manager = managerId
+      ? await this.prisma.client.employee.findUnique({
+          where: { companyId_id: { companyId, id: managerId } },
+          select: { id: true, firstName: true, lastName: true },
+        })
+      : null;
+    const [privately, wholeNationalId, canUpdate] = await Promise.all([
+      this.access.can(actor, 'employee.read_private', id),
+      this.access.can(actor, 'employee.read_national_id', id),
+      this.access.can(actor, 'employee.update', id),
+    ]);
+    return {
+      ...summary!,
+      startDate: toDay(employee.startDate),
+      manager: manager && { id: manager.id, name: `${manager.firstName} ${manager.lastName}` },
+      ...(privately && { private: privatePart(employee, wholeNationalId) }),
+      isSelf: id === actor.employeeId,
+      canUpdate,
+    };
+  }
+
+  async updateContact(
+    actor: UserActor,
+    id: string,
+    contact: ContactDetails,
+  ): Promise<EmployeeProfile> {
+    await this.access.assert(actor, 'employee.update', id);
+    return this.saveContact(actor, id, contact);
+  }
+
+  /** Everyone keeps their own contact details, whatever their role. */
+  async updateOwnContact(actor: UserActor, contact: ContactDetails): Promise<EmployeeProfile> {
+    if (!actor.employeeId) throw AppError.notFound('Your employee record');
+    return this.saveContact(actor, actor.employeeId, contact);
+  }
+
+  private async saveContact(actor: UserActor, id: string, contact: ContactDetails) {
+    const { phone, personalEmail, address } = contact;
+    await this.prisma.client.employee.update({
+      where: { companyId_id: { companyId: actor.companyId, id } },
+      data: { phone, personalEmail, address },
+    });
+    return this.profile(actor, id);
+  }
+
   /** The rows after the last one of the previous page, in the order of the list. */
   private async after(companyId: string, id: string): Promise<Prisma.EmployeeWhereInput> {
     const last = await this.prisma.client.employee.findUnique({
@@ -113,13 +171,13 @@ export class PeopleService {
   }
 
   /**
-   * The job of today. Someone who has not started yet has their first one, and someone who
-   * left has their last. AccessService uses the same rule for HR partners.
+   * The job and the manager of today. Someone who has not started yet has their first ones,
+   * and someone who left has their last. AccessService uses the same rule for HR partners.
    */
   private placements(actor: UserActor, who: Prisma.Sql): Promise<Placement[]> {
     return this.prisma.client.$queryRaw<Placement[]>`
       SELECT e.id AS "employeeId", j.department_id AS "departmentId",
-        j.position_id AS "positionId"
+        j.position_id AS "positionId", m.manager_id AS "managerId"
       FROM employees e
       CROSS JOIN LATERAL (
         SELECT GREATEST(LEAST(${actor.today}::date, e.end_date - 1), e.start_date) AS day
@@ -127,6 +185,9 @@ export class PeopleService {
       JOIN job_assignments j ON j.company_id = e.company_id AND j.employee_id = e.id
         AND j.superseded_at IS NULL AND j.effective_from <= relevant.day
         AND (j.effective_to IS NULL OR j.effective_to > relevant.day)
+      LEFT JOIN manager_assignments m ON m.company_id = e.company_id AND m.employee_id = e.id
+        AND m.superseded_at IS NULL AND m.effective_from <= relevant.day
+        AND (m.effective_to IS NULL OR m.effective_to > relevant.day)
       WHERE e.company_id = ${actor.companyId}::uuid AND ${who}`;
   }
 }
@@ -150,4 +211,19 @@ function withStatus(status: EmploymentStatus, today: Day): Prisma.EmployeeWhereI
 function statusOf(person: Pick<Employee, 'startDate' | 'endDate'>, today: Day): EmploymentStatus {
   if (person.endDate && toDay(person.endDate) <= today) return 'left';
   return toDay(person.startDate) > today ? 'starting' : 'active';
+}
+
+function privatePart(employee: Employee, wholeNationalId: boolean): EmployeePrivate {
+  const { phone, personalEmail, address, birthDate, nationalId, endDate } = employee;
+  return {
+    phone,
+    personalEmail,
+    address,
+    birthDate: birthDate && toDay(birthDate),
+    nationalId:
+      nationalId && !wholeNationalId
+        ? nationalId.slice(-4).padStart(nationalId.length, '*')
+        : nationalId,
+    endDate: endDate && toDay(endDate),
+  };
 }

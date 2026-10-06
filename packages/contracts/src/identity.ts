@@ -1,19 +1,24 @@
 import { z } from 'zod';
 import { idSchema, pageQuerySchema } from './common';
 
-const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
+const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .pipe(z.email('Enter an email address'));
 
 /** The upper limit only keeps someone from making the server hash a huge text. */
 const passwordSchema = z.string().max(200);
 
 export const signInSchema = z.strictObject({
   email: emailSchema,
-  password: passwordSchema.min(1),
+  password: passwordSchema.min(1, 'Enter your password'),
 });
 export type SignIn = z.infer<typeof signInSchema>;
 
 export const changePasswordSchema = z.strictObject({
-  currentPassword: passwordSchema.min(1),
+  currentPassword: passwordSchema.min(1, 'Enter your password'),
   newPassword: passwordSchema.min(12, 'Use at least 12 characters'),
 });
 export type ChangePassword = z.infer<typeof changePasswordSchema>;

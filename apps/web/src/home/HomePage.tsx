@@ -1,23 +1,33 @@
-import type { Health } from '@crewledger/contracts';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '../shared/api';
-import { ErrorMessage, Loading } from '../shared/ui';
+import { Link } from 'react-router';
+import { formatDay } from '../shared/dates';
+import { useMe } from '../shared/me';
+import { navigationFor } from '../shared/navigation';
+import { EmptyState, PageHeader } from '../shared/ui';
 
-/** Placeholder until sign-in lands. It proves that the web app can reach the API. */
 export function HomePage() {
-  const health = useQuery({
-    queryKey: ['health'],
-    queryFn: ({ signal }) => api<Health>('/health/ready', { signal }),
-  });
+  const me = useMe();
   return (
     <>
-      <h1>People and pay, in one place</h1>
-      {health.isPending && <Loading />}
-      {health.isError && <ErrorMessage error={health.error} retry={() => void health.refetch()} />}
-      {health.data && (
-        <p role="status">
-          {health.data.status === 'ok' ? 'Everything is running.' : 'Some services are down.'}
-        </p>
+      <PageHeader
+        title={`Hello, ${me.user.displayName}`}
+        lead={me.company && me.today && `${me.company.name}, ${formatDay(me.today)}`}
+      />
+      {me.company ? (
+        <ul className="cards">
+          {navigationFor(me).map((item) => (
+            <li key={item.to}>
+              <Link to={item.to}>{item.label}</Link>
+              <p className="muted">{item.about}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState title="Nothing here yet for platform administrators">
+          <p>
+            Opening and suspending companies works through the API. You do not see the people in
+            them, on purpose.
+          </p>
+        </EmptyState>
       )}
     </>
   );

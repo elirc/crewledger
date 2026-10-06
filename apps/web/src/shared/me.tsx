@@ -1,0 +1,46 @@
+import type { Me } from '@crewledger/contracts';
+import { queryOptions, useQuery } from '@tanstack/react-query';
+import { createContext, useContext, type ReactNode } from 'react';
+import { Navigate, useLocation } from 'react-router';
+import { api, isSignedOut } from './api';
+import { signInPath } from './next';
+import { ErrorMessage, Loading } from './ui';
+
+export const meQuery = queryOptions({
+  queryKey: ['me'] as const,
+  queryFn: ({ signal }) => api<Me>('/api/app/me', { signal }),
+});
+
+const MeContext = createContext<Me | null>(null);
+
+/** Sends guests to the sign-in page, and tells everything inside it who is signed in. */
+export function SignedIn({ children }: { children: ReactNode }) {
+  const me = useQuery(meQuery);
+  const here = useLocation();
+  // Also when we still know who it was. Then the session ended while the page was open.
+  if (isSignedOut(me.error)) return <Navigate to={signInPath(here)} replace />;
+  if (me.data) return <MeContext value={me.data}>{children}</MeContext>;
+  return (
+    <main className="container">
+      {me.isError ? <ErrorMessage error={me.error} retry={() => void me.refetch()} /> : <Loading />}
+    </main>
+  );
+}
+
+/** The person who is signed in. Works on every page inside `SignedIn`. */
+export function useMe(): Me {
+  const me = useContext(MeContext);
+  if (!me) throw new Error('useMe() needs <SignedIn> around it');
+  return me;
+}
+
+/**
+ * True when someone holds a permission for at least one record in their company. Use it to
+ * decide what to show. The API decides again, for the record that is really asked for.
+ *
+ * System administrators hold a few for every company, but have none of their own. Pages that
+ * are about "my company" do not work for them, so for them this is false.
+ */
+export function can(me: Me, permission: string): boolean {
+  return me.company !== null && (me.permissions[permission] ?? []).length > 0;
+}

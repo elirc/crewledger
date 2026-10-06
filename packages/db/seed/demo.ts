@@ -186,6 +186,9 @@ export async function seedDemo(prisma: PrismaClient) {
   await prisma.hrPartnerDepartment.create({
     data: { companyId, userId: partner.id, departmentId: departmentIds.get('OPS')! },
   });
+  await prisma.ssoConnection.create({
+    data: { companyId, issuer: 'https://login.fernhill.example', emailDomain: 'fernhill.example' },
+  });
   await prisma.user.create({
     data: {
       email: 'support@crewledger.example',

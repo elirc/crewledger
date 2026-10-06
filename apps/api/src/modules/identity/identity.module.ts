@@ -6,10 +6,19 @@ import { MeController } from './me.controller';
 import { PasswordService } from './password.service';
 import { SessionsService } from './sessions.service';
 import { SignInService } from './sign-in.service';
+import { SsoController } from './sso.controller';
+import { SsoService } from './sso.service';
 
 @Module({
-  controllers: [AuthController, MeController],
-  providers: [AttemptLimiter, IdentityService, PasswordService, SessionsService, SignInService],
+  controllers: [AuthController, MeController, SsoController],
+  providers: [
+    AttemptLimiter,
+    IdentityService,
+    PasswordService,
+    SessionsService,
+    SignInService,
+    SsoService,
+  ],
   exports: [IdentityService],
 })
 export class IdentityModule {}

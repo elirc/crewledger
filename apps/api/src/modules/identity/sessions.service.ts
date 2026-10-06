@@ -17,17 +17,19 @@ export class SessionsService {
 
   /**
    * Starts a session and returns its token, or null when the account may not have one.
-   * `passwordHash` is the one that was just checked.
+   * `passwordHash` is the one that was just checked, if the person used a password.
    */
-  async open(userId: string, passwordHash: string): Promise<string | null> {
+  async open(userId: string, passwordHash?: string): Promise<string | null> {
     const token = randomBytes(32).toString('base64url');
     const opened = await this.prisma.transaction(async (tx) => {
-      // The lock makes us wait for a password change that is under way. Without it, a thief
-      // could sign in with the old password just after every other session was revoked.
-      const unchanged = await tx.$queryRaw<unknown[]>`
-        SELECT 1 FROM users WHERE id = ${userId}::uuid AND password_hash = ${passwordHash}
-        FOR SHARE`;
-      if (unchanged.length === 0) return false;
+      if (passwordHash !== undefined) {
+        // The lock makes us wait for a password change that is under way. Without it, a thief
+        // could sign in with the old password just after every other session was revoked.
+        const unchanged = await tx.$queryRaw<unknown[]>`
+          SELECT 1 FROM users WHERE id = ${userId}::uuid AND password_hash = ${passwordHash}
+          FOR SHARE`;
+        if (unchanged.length === 0) return false;
+      }
       const expiresAt = new Date(this.clock.now().getTime() + SESSION_MS);
       await tx.session.create({ data: { userId, tokenHash: hashToken(token), expiresAt } });
       return true;

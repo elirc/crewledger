@@ -44,3 +44,18 @@ export const meSchema = z.object({
   permissions: z.record(z.string(), z.array(scopeSchema)),
 });
 export type Me = z.infer<typeof meSchema>;
+
+export const ssoStartSchema = z.strictObject({ email: emailSchema });
+export type SsoStart = z.infer<typeof ssoStartSchema>;
+
+const ssoStateSchema = z.string().regex(/^[\w-]{43}$/);
+
+/** What we send along to the identity provider. The name of the hint is the one OpenID uses. */
+export const ssoPromptSchema = z.strictObject({
+  state: ssoStateSchema,
+  login_hint: z.string().max(254).default(''),
+});
+export type SsoPrompt = z.infer<typeof ssoPromptSchema>;
+
+export const ssoAnswerSchema = z.strictObject({ state: ssoStateSchema, email: emailSchema });
+export type SsoAnswer = z.infer<typeof ssoAnswerSchema>;

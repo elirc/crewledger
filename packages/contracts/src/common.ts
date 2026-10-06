@@ -19,6 +19,11 @@ export type Problem = z.infer<typeof problemSchema>;
 
 export const idSchema = z.uuid();
 
+/** A calendar day, see ADR 3. PostgreSQL has no year zero, so a typo stops here. */
+export const daySchema = z.iso
+  .date('Enter a day as YYYY-MM-DD')
+  .refine((day) => day >= '1900-01-01', 'Choose a day from 1900 on');
+
 export const pageQuerySchema = z.object({
   cursor: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(24),

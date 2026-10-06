@@ -28,6 +28,10 @@ FOREIGN KEY (company_id, employee_id) REFERENCES employees (company_id, id)
 
 The table it points at needs a unique constraint on `(company_id, id)` for this to work.
 
+`holiday_calendars` is the exception. The calendars we provide have no `company_id`, so that
+every company can use them, and a composite key cannot say "ours or nobody's". `CalendarService`
+adds that condition to every query, also when it follows a link that was checked before.
+
 ## Effective dating
 
 Four kinds of fact about an employee change over time, and each has its own table:

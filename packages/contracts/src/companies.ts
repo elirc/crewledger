@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema, pageQuerySchema } from './common';
+import { daySchema, idSchema, pageQuerySchema } from './common';
 
 const nameSchema = z.string().trim().min(1, 'Enter a name').max(120, 'Use at most 120 characters');
 
@@ -29,6 +29,8 @@ export const companySchema = z.object({
   timeZone: z.string(),
   currency: z.string().length(3),
   weekStartsOn: weekStartsOnSchema,
+  /** Null while the company has not chosen one, and then it has no public holidays. */
+  holidayCalendarId: idSchema.nullable(),
 });
 export type CompanyDetails = z.infer<typeof companySchema>;
 
@@ -37,6 +39,7 @@ export const updateCompanySchema = z
     name: nameSchema,
     timeZone: timeZoneSchema,
     weekStartsOn: weekStartsOnSchema,
+    holidayCalendarId: idSchema.nullable(),
   })
   .partial();
 export type UpdateCompany = z.infer<typeof updateCompanySchema>;
@@ -79,6 +82,33 @@ export const createCompanySchema = z.strictObject({
   }),
 });
 export type CreateCompany = z.infer<typeof createCompanySchema>;
+
+export const holidaySchema = z.object({ day: daySchema, name: z.string() });
+export type Holiday = z.infer<typeof holidaySchema>;
+
+/** The days in [from, to), so the last day of a year is asked for with 1 January. */
+export const holidayQuerySchema = z
+  .strictObject({ from: daySchema, to: daySchema })
+  .refine(({ from, to }) => from < to, { path: ['to'], message: 'Choose a day after the start' });
+export type HolidayQuery = z.infer<typeof holidayQuerySchema>;
+
+export const holidayCalendarSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  /** Used by several companies, so none of them can change it. */
+  shared: z.boolean(),
+});
+export type HolidayCalendarSummary = z.infer<typeof holidayCalendarSchema>;
+
+export const createHolidayCalendarSchema = z.strictObject({
+  name: nameSchema,
+  /** Start with the days of another calendar instead of an empty one. */
+  copyFromId: idSchema.optional(),
+});
+export type CreateHolidayCalendar = z.infer<typeof createHolidayCalendarSchema>;
+
+export const addHolidaySchema = z.strictObject({ day: daySchema, name: nameSchema });
+export type AddHoliday = z.infer<typeof addHolidaySchema>;
 
 function isTimeZone(value: string): boolean {
   if (value.startsWith('Etc/')) return value === 'Etc/UTC';

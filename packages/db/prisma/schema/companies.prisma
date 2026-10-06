@@ -20,6 +20,7 @@ model Company {
   calendars        HolidayCalendar[]
   calendarChoices  HolidayCalendarChoice[]
   users            User[]
+  ssoConnections   SsoConnection[]
   departments      Department[]
   positions        Position[]
   employees        Employee[]

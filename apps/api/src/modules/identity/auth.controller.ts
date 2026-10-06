@@ -3,8 +3,9 @@ import { signInSchema, type SignIn } from '@crewledger/contracts';
 import type { Request, Response } from 'express';
 import { Allow } from '../../platform/actor';
 import { ENV, type Env } from '../../platform/env';
+import { SESSION_COOKIE } from '../../platform/session';
 import { zod } from '../../platform/validation';
-import { clearSessionCookie, readSessionCookie, setSessionCookie } from './session-cookie';
+import { clearSessionCookie, readCookie, setSessionCookie } from './cookies';
 import { SessionsService } from './sessions.service';
 import { SignInService } from './sign-in.service';
 
@@ -31,7 +32,7 @@ export class AuthController {
   @Post('sign-out')
   @HttpCode(204)
   async signOut(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
-    const token = readSessionCookie(req);
+    const token = readCookie(req, SESSION_COOKIE);
     if (token) await this.sessions.revoke(token);
     clearSessionCookie(res, this.env);
   }

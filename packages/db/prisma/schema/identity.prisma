@@ -58,3 +58,19 @@ model Session {
   @@index([userId])
   @@map("sessions")
 }
+
+/// Which identity provider signs in the people of an email domain.
+model SsoConnection {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  issuer      String
+  /// In lower case. The domain leads to the company, so only one company can have it.
+  emailDomain String   @unique @map("email_domain")
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@map("sso_connections")
+}

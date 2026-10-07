@@ -6,6 +6,7 @@ import type { SystemActor, UserActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
 import { AppError } from '../../platform/problem';
 import { PrismaService } from '../../platform/prisma.service';
+import { CompaniesService } from '../companies';
 import { SessionsService } from './sessions.service';
 
 export interface NewAccount {
@@ -20,17 +21,13 @@ export class IdentityService {
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
     private readonly sessions: SessionsService,
+    private readonly companies: CompaniesService,
   ) {}
 
   async me(actor: UserActor | SystemActor): Promise<Me> {
-    const { company, ...user } = await this.prisma.client.user.findUniqueOrThrow({
+    const user = await this.prisma.client.user.findUniqueOrThrow({
       where: { id: actor.userId },
-      select: {
-        id: true,
-        email: true,
-        displayName: true,
-        company: { select: { id: true, name: true, currency: true, timeZone: true } },
-      },
+      select: { id: true, email: true, displayName: true },
     });
     const permissions: Me['permissions'] = {};
     for (const name of PERMISSIONS) {
@@ -39,12 +36,17 @@ export class IdentityService {
     }
     return {
       user,
-      company,
+      company: actor.type === 'user' ? await this.company(actor.companyId) : null,
       employeeId: (actor.type === 'user' && actor.employeeId) || null,
       roles: actor.roles,
       today: actor.type === 'user' ? actor.today : null,
       permissions,
     };
+  }
+
+  private async company(companyId: string): Promise<Me['company']> {
+    const { id, name, currency, timeZone } = await this.companies.details(companyId);
+    return { id, name, currency, timeZone };
   }
 
   /**

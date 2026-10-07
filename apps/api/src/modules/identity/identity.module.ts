@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CompaniesModule } from '../companies';
 import { AttemptLimiter } from './attempt-limiter';
 import { AuthController } from './auth.controller';
 import { IdentityService } from './identity.service';
@@ -10,6 +11,7 @@ import { SsoController } from './sso.controller';
 import { SsoService } from './sso.service';
 
 @Module({
+  imports: [CompaniesModule],
   controllers: [AuthController, MeController, SsoController],
   providers: [
     AttemptLimiter,

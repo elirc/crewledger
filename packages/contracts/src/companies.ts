@@ -29,8 +29,6 @@ export const companySchema = z.object({
   timeZone: z.string(),
   currency: z.string().length(3),
   weekStartsOn: weekStartsOnSchema,
-  /** Null while the company has not chosen one, and then it has no public holidays. */
-  holidayCalendarId: idSchema.nullable(),
 });
 export type CompanyDetails = z.infer<typeof companySchema>;
 
@@ -39,7 +37,6 @@ export const updateCompanySchema = z
     name: nameSchema,
     timeZone: timeZoneSchema,
     weekStartsOn: weekStartsOnSchema,
-    holidayCalendarId: idSchema.nullable(),
   })
   .partial();
 export type UpdateCompany = z.infer<typeof updateCompanySchema>;
@@ -100,9 +97,28 @@ export const holidayCalendarSchema = z.object({
 });
 export type HolidayCalendarSummary = z.infer<typeof holidayCalendarSchema>;
 
+/**
+ * The calendar a company uses from a day on, until its next choice. Null is no calendar, and
+ * no public holidays.
+ */
+export const calendarChoiceSchema = z.strictObject({
+  calendarId: idSchema.nullable(),
+  from: daySchema,
+});
+export type CalendarChoice = z.infer<typeof calendarChoiceSchema>;
+
+export interface HolidayCalendarList {
+  items: HolidayCalendarSummary[];
+  /** Oldest first. The last one may start in the future. */
+  choices: CalendarChoice[];
+}
+
 export const createHolidayCalendarSchema = z.strictObject({
   name: nameSchema,
-  /** Start with the days of another calendar instead of an empty one. */
+  /**
+   * Start with the days of another calendar instead of an empty one. It is a copy: days that
+   * are added to the original later do not follow.
+   */
   copyFromId: idSchema.optional(),
 });
 export type CreateHolidayCalendar = z.infer<typeof createHolidayCalendarSchema>;

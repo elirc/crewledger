@@ -1,13 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import {
   addHolidaySchema,
+  calendarChoiceSchema,
   createHolidayCalendarSchema,
   daySchema,
   holidayQuerySchema,
   idSchema,
   type AddHoliday,
+  type CalendarChoice,
   type CreateHolidayCalendar,
   type Holiday,
+  type HolidayCalendarList,
   type HolidayCalendarSummary,
   type HolidayQuery,
 } from '@crewledger/contracts';
@@ -30,10 +33,16 @@ export class HolidaysController {
   }
 
   @Get('holiday-calendars')
-  async listCalendars(
+  listCalendars(@CurrentUser() actor: UserActor): Promise<HolidayCalendarList> {
+    return this.calendars.calendars(actor);
+  }
+
+  @Put('company/holiday-calendar')
+  async choose(
     @CurrentUser() actor: UserActor,
-  ): Promise<{ items: HolidayCalendarSummary[] }> {
-    return { items: await this.calendars.calendars(actor) };
+    @Body(zod(calendarChoiceSchema)) body: CalendarChoice,
+  ): Promise<{ choices: CalendarChoice[] }> {
+    return { choices: await this.calendars.choose(actor, body) };
   }
 
   @Post('holiday-calendars')

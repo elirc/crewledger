@@ -99,16 +99,19 @@ const emailOf = (name: string) => `${name.toLowerCase().replace(' ', '.')}@fernh
 /** One small company that you can read top to bottom, with an account for every role. */
 export async function seedDemo(prisma: PrismaClient) {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
-  const calendars = await seedHolidayCalendars(prisma);
   const company = await prisma.company.create({
     data: {
       slug: 'fernhill',
       name: 'Fernhill Foods',
       timeZone: 'America/Chicago',
-      settings: { create: { holidayCalendarId: calendars.norvale } },
+      settings: { create: {} },
     },
   });
   const companyId = company.id;
+  const calendars = await seedHolidayCalendars(prisma);
+  await prisma.holidayCalendarChoice.create({
+    data: { companyId, calendarId: calendars.norvale, effectiveFrom: toDate('2024-01-01') },
+  });
   const effectiveFrom = toDate('2025-01-06');
 
   const departmentIds = new Map<string, string>();

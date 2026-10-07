@@ -31,7 +31,6 @@ describe('the company of whoever is signed in', () => {
       timeZone: 'Asia/Tokyo',
       currency: 'USD',
       weekStartsOn: 1,
-      holidayCalendarId: null,
     });
   });
 

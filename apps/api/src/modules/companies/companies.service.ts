@@ -5,14 +5,12 @@ import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
-import { CalendarService } from './calendar.service';
 
 @Injectable()
 export class CompaniesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
-    private readonly calendars: CalendarService,
   ) {}
 
   /** For other modules, which have already decided that the caller may know. */
@@ -25,8 +23,7 @@ export class CompaniesService {
     // Written together with the company, so a missing row is a bug and not a default.
     if (!row.settings) throw new Error(`company ${companyId} has no settings`);
     const { id, slug, name, timeZone, currency } = row;
-    const { weekStartsOn, holidayCalendarId } = row.settings;
-    return { id, slug, name, timeZone, currency, weekStartsOn, holidayCalendarId };
+    return { id, slug, name, timeZone, currency, weekStartsOn: row.settings.weekStartsOn };
   }
 
   async read(actor: UserActor): Promise<CompanyDetails> {
@@ -41,17 +38,15 @@ export class CompaniesService {
     const { companyId } = actor;
     return this.prisma.transaction(async (tx) => {
       // Two admins may save at once, and the audit log has to say what each of them replaced.
-      // NO KEY, because every insert into a tenant table takes a key share lock on this row.
-      await tx.$queryRaw`SELECT 1 FROM companies WHERE id = ${companyId}::uuid FOR NO KEY UPDATE`;
+      await this.lock(tx, companyId);
       const before = await this.details(companyId, tx);
       const changes = differences(before, change);
       if (Object.keys(changes).length === 0) return before;
 
-      const { weekStartsOn, holidayCalendarId, ...company } = change;
-      if (holidayCalendarId) await this.calendars.visible(tx, companyId, holidayCalendarId);
+      const { weekStartsOn, ...company } = change;
       await tx.company.update({
         where: { id: companyId },
-        data: { ...company, settings: { update: { weekStartsOn, holidayCalendarId } } },
+        data: { ...company, settings: { update: { weekStartsOn } } },
       });
       await tx.auditEntry.create({
         data: {
@@ -66,6 +61,14 @@ export class CompaniesService {
       });
       return this.details(companyId, tx);
     });
+  }
+
+  /**
+   * Makes changes to how one company is set up wait for each other. NO KEY, because every
+   * insert into a tenant table takes a key share lock on this row and must not wait.
+   */
+  async lock(tx: Db, companyId: string): Promise<void> {
+    await tx.$queryRaw`SELECT 1 FROM companies WHERE id = ${companyId}::uuid FOR NO KEY UPDATE`;
   }
 
   /**

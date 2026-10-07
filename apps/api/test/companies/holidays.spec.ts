@@ -4,6 +4,7 @@ import { CalendarService } from '../../src/modules/companies';
 import { startApp, type TestApp } from '../app';
 
 const url = '/api/app/holiday-calendars';
+const choice = '/api/app/company/holiday-calendar';
 const year = { from: '2026-01-01', to: '2027-01-01' };
 
 describe('public holidays', () => {
@@ -31,8 +32,14 @@ describe('public holidays', () => {
     });
     return id;
   };
-  const use = (who: Company, holidayCalendarId: string) =>
-    t.prisma.companySettings.update({ where: { companyId: who.id }, data: { holidayCalendarId } });
+  const use = (who: Company, calendarId: string, from = '2024-01-01') =>
+    t.prisma.holidayCalendarChoice.create({
+      data: { companyId: who.id, calendarId, effectiveFrom: toDate(from) },
+    });
+  const daysOf = async (who: Company) => {
+    const list = await t.app.get(CalendarService).holidaysBetween(who.id, year.from, year.to);
+    return list.map(({ day }) => day);
+  };
   const signIn = async (who: Company, ...roles: AssignedRole[]) =>
     t.as(await t.make.user(who.id, { employee: await t.make.employee(who.id), roles }));
 
@@ -58,9 +65,6 @@ describe('public holidays', () => {
       await use(company, await calendar(null, 'Norvale', ['2026-05-04']));
       await use(other, await calendar(other, 'Theirs', ['2026-06-01']));
       await calendar(company, 'Ours, not chosen', ['2026-07-01']);
-      const service = t.app.get(CalendarService);
-      const daysOf = async (who: Company) =>
-        (await service.holidaysBetween(who.id, year.from, year.to)).map(({ day }) => day);
       expect(await daysOf(company)).toEqual(['2026-05-04']);
       expect(await daysOf(other)).toEqual(['2026-06-01']);
     });
@@ -73,8 +77,7 @@ describe('public holidays', () => {
 
     it('stay hidden if a company was linked to the calendar of another one', async () => {
       await use(company, await calendar(other, 'Theirs', ['2026-06-01']));
-      const service = t.app.get(CalendarService);
-      expect(await service.holidaysBetween(company.id, year.from, year.to)).toEqual([]);
+      expect(await daysOf(company)).toEqual([]);
     });
 
     it.each([
@@ -94,21 +97,73 @@ describe('public holidays', () => {
   });
 
   describe('choosing a calendar', () => {
-    it('is up to a company admin, who can also go back to none', async () => {
-      const norvale = await calendar(null, 'Norvale', ['2026-05-04']);
+    it('counts from a day on, so that months before a switch keep their holidays', async () => {
+      const norvale = await calendar(null, 'Norvale', ['2026-05-04', '2026-09-30', '2026-12-24']);
+      const eastmere = await calendar(null, 'Eastmere', ['2026-07-02', '2026-10-01', '2026-12-31']);
       const admin = await signIn(company, 'company_admin');
-      const listed = async () =>
-        (await admin.get('/api/app/holidays').query(year)).body.items as unknown[];
+      await admin.put(choice).send({ calendarId: norvale, from: '2026-01-01' }).expect(200);
+      expect(await daysOf(company)).toEqual(['2026-05-04', '2026-09-30', '2026-12-24']);
 
-      const res = await admin.patch('/api/app/company').send({ holidayCalendarId: norvale });
+      const res = await admin.put(choice).send({ calendarId: eastmere, from: '2026-10-01' });
       expect(res.status).toBe(200);
-      expect(res.body.holidayCalendarId).toBe(norvale);
-      expect(await listed()).toHaveLength(1);
-      await admin.patch('/api/app/company').send({ holidayCalendarId: null }).expect(200);
-      expect(await listed()).toHaveLength(0);
+      expect(res.body).toEqual({
+        choices: [
+          { calendarId: norvale, from: '2026-01-01' },
+          { calendarId: eastmere, from: '2026-10-01' },
+        ],
+      });
+      expect(await daysOf(company)).toEqual([
+        '2026-05-04',
+        '2026-09-30',
+        '2026-10-01',
+        '2026-12-31',
+      ]);
+    });
 
-      const hr = await signIn(company, 'hr_partner');
-      await hr.patch('/api/app/company').send({ holidayCalendarId: norvale }).expect(403);
+    it('can end without a new one, and has no holidays before the first', async () => {
+      const norvale = await calendar(null, 'Norvale', ['2026-01-01', '2026-05-04', '2026-12-24']);
+      const admin = await signIn(company, 'company_admin');
+      await admin.put(choice).send({ calendarId: norvale, from: '2026-02-01' }).expect(200);
+      await admin.put(choice).send({ calendarId: null, from: '2026-06-01' }).expect(200);
+      expect(await daysOf(company)).toEqual(['2026-05-04']);
+    });
+
+    it('takes the place of later choices, and the audit log keeps those', async () => {
+      const norvale = await calendar(null, 'Norvale');
+      const eastmere = await calendar(null, 'Eastmere');
+      await use(company, norvale, '2026-01-01');
+      await use(company, eastmere, '2027-01-01');
+      await use(other, eastmere, '2027-01-01');
+      const admin = await signIn(company, 'company_admin');
+      const res = await admin.put(choice).send({ calendarId: eastmere, from: '2026-07-01' });
+      expect(res.body.choices).toEqual([
+        { calendarId: norvale, from: '2026-01-01' },
+        { calendarId: eastmere, from: '2026-07-01' },
+      ]);
+      expect(await t.prisma.holidayCalendarChoice.count({ where: { companyId: other.id } })).toBe(
+        1,
+      );
+      expect(await t.prisma.auditEntry.findMany()).toEqual([
+        expect.objectContaining({
+          companyId: company.id,
+          action: 'holiday_calendar.chosen',
+          details: {
+            calendarId: eastmere,
+            from: '2026-07-01',
+            replaced: [{ calendarId: eastmere, from: '2027-01-01' }],
+          },
+        }),
+      ]);
+    });
+
+    it('leaves one choice when two admins choose for the same day at once', async () => {
+      const calendars = [await calendar(null, 'Norvale'), await calendar(null, 'Eastmere')];
+      const admin = await signIn(company, 'company_admin');
+      const answers = await Promise.all(
+        calendars.map((calendarId) => admin.put(choice).send({ calendarId, from: '2026-01-01' })),
+      );
+      expect(answers.map((res) => res.status)).toEqual([200, 200]);
+      expect(await t.prisma.holidayCalendarChoice.count()).toBe(1);
     });
 
     it('is limited to shared calendars and those of the company', async () => {
@@ -117,18 +172,28 @@ describe('public holidays', () => {
       const ours = await calendar(company, 'Ours');
       const admin = await signIn(company, 'company_admin');
 
-      expect((await admin.get(url).expect(200)).body.items).toEqual([
-        { id: shared, name: 'Norvale', shared: true },
-        { id: ours, name: 'Ours', shared: false },
-      ]);
       await admin.get(`${url}/${theirs}/holidays`).query(year).expect(404);
-      await admin.patch('/api/app/company').send({ holidayCalendarId: theirs }).expect(404);
-      expect((await admin.get('/api/app/company')).body.holidayCalendarId).toBeNull();
+      await admin.put(choice).send({ calendarId: theirs, from: '2026-01-01' }).expect(404);
+      expect((await admin.get(url).expect(200)).body).toEqual({
+        items: [
+          { id: shared, name: 'Norvale', shared: true },
+          { id: ours, name: 'Ours', shared: false },
+        ],
+        choices: [],
+      });
+    });
+
+    it('is up to a company admin', async () => {
+      const body = { calendarId: await calendar(null, 'Norvale'), from: '2026-01-01' };
+      const hr = await signIn(company, 'hr_partner', 'payroll_admin');
+      await hr.put(choice).send(body).expect(403);
+      await t.http().put(choice).send(body).expect(401);
+      expect(await t.prisma.holidayCalendarChoice.count()).toBe(0);
     });
   });
 
   describe('changing a calendar', () => {
-    it('starts with a copy of a shared one, which stays as it was', async () => {
+    it('starts with a copy of a shared one, which stays as it was, and then counts', async () => {
       const shared = await calendar(null, 'Norvale', ['2026-01-01', '2026-05-04']);
       const user = await t.make.user(company.id, { roles: ['company_admin'] });
       const admin = await t.as(user);
@@ -150,6 +215,12 @@ describe('public holidays', () => {
         { day: '2026-01-01', name: 'Day 2026-01-01' },
         added,
       ]);
+      const chosen = { calendarId: created.body.id as string, from: '2026-01-01' };
+      await admin.put(choice).send(chosen).expect(200);
+      expect((await admin.get('/api/app/holidays').query(year)).body.items).toEqual([
+        { day: '2026-01-01', name: 'Day 2026-01-01' },
+        added,
+      ]);
       const original = await admin.get(`${url}/${shared}/holidays`).query(year).expect(200);
       expect(original.body.items).toHaveLength(2);
 
@@ -160,7 +231,11 @@ describe('public holidays', () => {
           details: { name: 'Norvale and us', copyFromId: shared },
         },
         { action: 'holiday.added', details: added },
-        { action: 'holiday.removed', details: { day: '2026-05-04' } },
+        {
+          action: 'holiday.removed',
+          details: { day: '2026-05-04', name: 'Day 2026-05-04' },
+        },
+        { action: 'holiday_calendar.chosen', details: { ...chosen, replaced: [] } },
       ]);
       expect(entries.every((e) => e.companyId === company.id && e.actorId === user.id)).toBe(true);
     });

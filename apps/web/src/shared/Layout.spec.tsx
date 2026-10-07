@@ -56,7 +56,7 @@ describe('the main navigation', () => {
 
 describe('the account menu', () => {
   const open = async () => {
-    const button = await screen.findByRole('button', { name: 'Petra Vance, your account' });
+    const button = await screen.findByRole('button', { name: 'Account of Petra Vance' });
     button.focus();
     await userEvent.keyboard('{Enter}');
     return button;

@@ -38,8 +38,8 @@ export function AccountMenu() {
         <span className="account__initials" aria-hidden="true">
           {initials(user.displayName)}
         </span>
+        <span className="visually-hidden">Account of </span>
         <span className="account__name">{user.displayName}</span>
-        <span className="visually-hidden">, your account</span>
       </button>
       <div className="account__panel" hidden={!open} {...panel}>
         <p className="account__who">

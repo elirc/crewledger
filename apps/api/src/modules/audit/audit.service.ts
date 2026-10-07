@@ -1,0 +1,31 @@
+import { Injectable } from '@nestjs/common';
+import type { Db, Prisma } from '@crewledger/db';
+import type { Actor } from '../../platform/actor';
+
+@Injectable()
+export class AuditService {
+  /**
+   * Call it in the transaction that makes the change, so that neither exists without the
+   * other. `details` is read by company admins, who may see nobody's pay: write IDs and
+   * names of fields, never an amount or an ID number.
+   */
+  async record(
+    tx: Db,
+    actor: Exclude<Actor, { type: 'guest' }>,
+    action: string,
+    target: { type: string; id: string },
+    details: Prisma.InputJsonObject = {},
+  ): Promise<void> {
+    await tx.auditEntry.create({
+      data: {
+        companyId: actor.type === 'system' ? null : actor.companyId,
+        actorType: actor.type,
+        actorId: actor.type === 'apiKey' ? actor.keyId : actor.userId,
+        action,
+        targetType: target.type,
+        targetId: target.id,
+        details,
+      },
+    });
+  }
+}

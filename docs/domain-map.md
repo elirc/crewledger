@@ -5,7 +5,7 @@ One folder per domain in `apps/api/src/modules`. Owners are listed in [team](tea
 | Domain | Folder | Owns these tables | Other domains use it through |
 | --- | --- | --- | --- |
 | Identity | `identity` | users, user_roles, sessions, sso_connections | `IdentityService` |
-| Companies | `companies` | companies, company_settings, holiday_calendars, public_holidays | `CompaniesService`, `CalendarService` |
+| Companies | `companies` | companies, company_settings, holiday_calendars, public_holidays, holiday_calendar_choices | `CompaniesService`, `CalendarService` |
 | Org structure | `org` | departments, positions, hr_partner_departments | `OrgService` |
 | Employee records | `people` | employees, job_assignments, manager_assignments, compensation_records, compensation_changes, bank_accounts | `PeopleService`, `CompensationService` |
 | Lifecycle | `lifecycle` | checklist_templates, checklists, checklist_tasks, documents | `LifecycleService` |
@@ -74,6 +74,7 @@ Payloads carry IDs, never copies of records, and **never an amount**.
 
 | Event | Published by | Consumed by |
 | --- | --- | --- |
+| `holidays.changed` | companies | leave, payroll |
 | `employee.hired` | people | lifecycle, leave, notifications |
 | `employee.terminated` | people | lifecycle, leave, benefits, identity |
 | `job.changed` | people | reporting |

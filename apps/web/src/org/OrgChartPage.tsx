@@ -1,6 +1,7 @@
 import type { OrgChartEntry, OrgChartLevel } from '@crewledger/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { api } from '../shared/api';
 import { Button, EmptyState, ErrorMessage, Loading } from '../shared/ui';
 
@@ -51,7 +52,7 @@ function Person({ person }: { person: OrgChartEntry }) {
     <li>
       <div className="org-person">
         <div>
-          <strong>{person.name}</strong>
+          <Link to={`/people/${person.id}`}>{person.name}</Link>
           <div className="muted">
             {[person.positionTitle, person.departmentName].filter(Boolean).join(', ')}
           </div>

@@ -11,7 +11,8 @@ export function Layout() {
           <Link className="brand" to="/">
             Crewledger
           </Link>
-          <nav aria-label="Main">
+          <nav className="site-nav" aria-label="Main">
+            <Link to="/people">People</Link>
             <Link to="/org">Org chart</Link>
           </nav>
         </div>

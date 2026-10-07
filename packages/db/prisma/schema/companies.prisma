@@ -16,29 +16,27 @@ model Company {
   status    CompanyStatus @default(active)
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  settings    CompanySettings?
-  calendars   HolidayCalendar[]
-  users       User[]
-  departments Department[]
-  positions   Position[]
-  employees   Employee[]
-  glAccounts  GlAccount[]
-  glEntries   GlJournalEntry[]
+  settings        CompanySettings?
+  calendars       HolidayCalendar[]
+  calendarChoices HolidayCalendarChoice[]
+  users           User[]
+  departments     Department[]
+  positions       Position[]
+  employees       Employee[]
+  glAccounts      GlAccount[]
+  glEntries       GlJournalEntry[]
 
   @@map("companies")
 }
 
 /// What a company chooses for itself, one typed column per choice. Every company has a row.
 model CompanySettings {
-  companyId         String  @id @map("company_id") @db.Uuid
+  companyId    String @id @map("company_id") @db.Uuid
   /// 1 is Monday and 7 is Sunday, as in ISO 8601. For showing weeks only. A change here has
   /// no date, so anything that is paid by the week has to keep the days of that week itself.
-  weekStartsOn      Int     @default(1) @map("week_starts_on") @db.SmallInt
-  /// Shared, or one of the company's own. Null means no public holidays.
-  holidayCalendarId String? @map("holiday_calendar_id") @db.Uuid
+  weekStartsOn Int    @default(1) @map("week_starts_on") @db.SmallInt
 
-  company         Company          @relation(fields: [companyId], references: [id])
-  holidayCalendar HolidayCalendar? @relation(fields: [holidayCalendarId], references: [id], onDelete: Restrict)
+  company Company @relation(fields: [companyId], references: [id])
 
   @@map("company_settings")
 }
@@ -53,7 +51,7 @@ model HolidayCalendar {
 
   company  Company?          @relation(fields: [companyId], references: [id], onDelete: Restrict)
   holidays PublicHoliday[]
-  usedBy   CompanySettings[]
+  choices  HolidayCalendarChoice[]
 
   @@unique([companyId, name])
   @@map("holiday_calendars")
@@ -69,4 +67,19 @@ model PublicHoliday {
 
   @@id([calendarId, day])
   @@map("public_holidays")
+}
+
+/// The calendar a company uses from a day on, until its next row. It has a day because pay
+/// depends on it: a switch must not change the holidays of a month that is already paid.
+model HolidayCalendarChoice {
+  companyId     String   @map("company_id") @db.Uuid
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  /// Null means no public holidays from that day on.
+  calendarId    String?  @map("calendar_id") @db.Uuid
+
+  company  Company          @relation(fields: [companyId], references: [id])
+  calendar HolidayCalendar? @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+
+  @@id([companyId, effectiveFrom])
+  @@map("holiday_calendar_choices")
 }

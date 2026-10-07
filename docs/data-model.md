@@ -32,6 +32,9 @@ The table it points at needs a unique constraint on `(company_id, id)` for this 
 every company can use them, and a composite key cannot say "ours or nobody's". `CalendarService`
 adds that condition to every query, also when it follows a link that was checked before.
 
+`holiday_calendar_choices` says which calendar a company uses from a day on. A row counts until
+the next one starts, so it needs no `effective_to`. The audit log keeps the rows it replaces.
+
 ## Effective dating
 
 Four kinds of fact about an employee change over time, and each has its own table:

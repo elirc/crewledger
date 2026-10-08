@@ -241,6 +241,53 @@ export class OrgService {
     ]);
   }
 
+  /** The departments each HR partner is assigned to, without the ones below them. */
+  async partnerDepartments(
+    db: Db,
+    companyId: string,
+    userIds: string[],
+  ): Promise<Map<string, string[]>> {
+    const rows = await db.hrPartnerDepartment.findMany({
+      where: { companyId, userId: { in: userIds } },
+      orderBy: { departmentId: 'asc' },
+      select: { userId: true, departmentId: true },
+    });
+    const found = new Map<string, string[]>();
+    for (const { userId, departmentId } of rows) {
+      found.set(userId, [...(found.get(userId) ?? []), departmentId]);
+    }
+    return found;
+  }
+
+  /**
+   * Replaces the departments of an HR partner and returns what changed. Identity decides
+   * who may do this, and audits it.
+   */
+  async assignPartner(
+    tx: Db,
+    companyId: string,
+    userId: string,
+    departmentIds: string[],
+  ): Promise<{ added: string[]; removed: string[] }> {
+    const wanted = [...new Set(departmentIds)];
+    const known = await tx.department.count({ where: { companyId, id: { in: wanted } } });
+    if (known !== wanted.length) {
+      throw AppError.invalid('unknown_department', 'One of the departments does not exist', [
+        { path: 'hrDepartmentIds', message: 'Choose departments of your company' },
+      ]);
+    }
+    const before = (await this.partnerDepartments(tx, companyId, [userId])).get(userId) ?? [];
+    const added = wanted.filter((id) => !before.includes(id));
+    const removed = before.filter((id) => !wanted.includes(id));
+    await tx.hrPartnerDepartment.deleteMany({
+      where: { companyId, userId, departmentId: { in: removed } },
+    });
+    await tx.hrPartnerDepartment.createMany({
+      data: added.map((departmentId) => ({ companyId, userId, departmentId })),
+    });
+    return { added, removed };
+  }
+
   private async department(companyId: string, id: string) {
     const row = await this.prisma.client.department.findUnique({
       where: { companyId_id: { companyId, id } },

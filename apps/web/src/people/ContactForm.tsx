@@ -15,10 +15,12 @@ export function ContactForm({
   details: EmployeePrivate;
   onDone: () => void;
 }) {
+  // The profile may load again while the form is open, so keep what it was opened with.
+  const [opened] = useState(details);
   const [form, setForm] = useState({
-    phone: details.phone ?? '',
-    personalEmail: details.personalEmail ?? '',
-    address: details.address ?? '',
+    phone: opened.phone ?? '',
+    personalEmail: opened.personalEmail ?? '',
+    address: opened.address ?? '',
   });
   const queryClient = useQueryClient();
   const save = useMutation({
@@ -38,7 +40,7 @@ export function ContactForm({
     const changes: ContactDetails = {};
     for (const field of contactFields) {
       const value = form[field].trim() || null;
-      if (value !== details[field]) changes[field] = value;
+      if (value !== opened[field]) changes[field] = value;
     }
     if (Object.keys(changes).length === 0) onDone();
     else save.mutate(changes);

@@ -98,11 +98,13 @@ describe('public holidays', () => {
 
   describe('choosing a calendar', () => {
     it('counts from a day on, so that months before a switch keep their holidays', async () => {
-      const norvale = await calendar(null, 'Norvale', ['2026-05-04', '2026-09-30', '2026-12-24']);
+      // Both have 1 October, the day of the switch. It must come back once.
+      const days = ['2026-05-04', '2026-09-30', '2026-10-01', '2026-12-24'];
+      const norvale = await calendar(null, 'Norvale', days);
       const eastmere = await calendar(null, 'Eastmere', ['2026-07-02', '2026-10-01', '2026-12-31']);
       const admin = await signIn(company, 'company_admin');
       await admin.put(choice).send({ calendarId: norvale, from: '2026-01-01' }).expect(200);
-      expect(await daysOf(company)).toEqual(['2026-05-04', '2026-09-30', '2026-12-24']);
+      expect(await daysOf(company)).toEqual(days);
 
       const res = await admin.put(choice).send({ calendarId: eastmere, from: '2026-10-01' });
       expect(res.status).toBe(200);

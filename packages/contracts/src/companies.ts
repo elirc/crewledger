@@ -100,6 +100,9 @@ export type HolidayCalendarSummary = z.infer<typeof holidayCalendarSchema>;
 /**
  * The calendar a company uses from a day on, until its next choice. Null is no calendar, and
  * no public holidays.
+ *
+ * Making a choice removes every choice for the same or a later day, also one that has already
+ * started. A screen should show which ones before it sends this.
  */
 export const calendarChoiceSchema = z.strictObject({
   calendarId: idSchema.nullable(),

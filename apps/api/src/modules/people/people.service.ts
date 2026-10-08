@@ -89,18 +89,19 @@ export class PeopleService {
           select: { id: true, firstName: true, lastName: true },
         })
       : null;
-    const [privately, wholeNationalId, canUpdate] = await Promise.all([
+    const isSelf = id === actor.employeeId;
+    const [privately, wholeNationalId, canUpdateContact] = await Promise.all([
       this.access.can(actor, 'employee.read_private', id),
       this.access.can(actor, 'employee.read_national_id', id),
-      this.access.can(actor, 'employee.update', id),
+      this.access.can(actor, isSelf ? 'contact_details.update' : 'employee.update', id),
     ]);
     return {
       ...summary!,
       startDate: toDay(employee.startDate),
       manager: manager && { id: manager.id, name: `${manager.firstName} ${manager.lastName}` },
       ...(privately && { private: privatePart(employee, wholeNationalId) }),
-      isSelf: id === actor.employeeId,
-      canUpdate,
+      isSelf,
+      canUpdateContact,
     };
   }
 
@@ -113,9 +114,9 @@ export class PeopleService {
     return this.saveContact(actor, id, contact);
   }
 
-  /** Everyone keeps their own contact details, whatever their role. */
   async updateOwnContact(actor: UserActor, contact: ContactDetails): Promise<EmployeeProfile> {
     if (!actor.employeeId) throw AppError.notFound('Your employee record');
+    await this.access.assert(actor, 'contact_details.update', actor.employeeId);
     return this.saveContact(actor, actor.employeeId, contact);
   }
 

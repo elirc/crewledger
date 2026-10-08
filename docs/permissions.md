@@ -28,8 +28,13 @@ A cell says **whose** records the role may act on.
   everything below them. Moving a department also needs its old and its new parent, and
   archiving one needs its parent. Positions are shared by the whole company, so changing one
   needs `company`.
+- `employee.read_private` covers the birth date, the national ID, the end date and the contact
+  details: phone, personal email and address. Colleagues see that someone has left, but not
+  that they are going to. Reports and exports follow the same rule.
 - `employee.read_national_id` shows the whole number. Someone who has only
   `employee.read_private` sees the last four characters.
+- `contact_details.update` is for people's own contact details. HR changes them with
+  `employee.update`.
 - `pay_details.update` lets employees choose their pension rate. The levy category is set by a
   payroll admin.
 
@@ -48,6 +53,7 @@ A cell says **whose** records the role may act on.
 | `employee.read_private` | self | - | dept | company | company | - |
 | `employee.read_national_id` | self | - | - | company | - | - |
 | `employee.update` | - | - | dept | - | company | - |
+| `contact_details.update` | self | - | - | - | - | - |
 | `employee.hire` | - | - | dept | - | company | - |
 | `employee.terminate` | - | - | dept | - | company | - |
 | `compensation.read` | self | line | dept | company | - | - |

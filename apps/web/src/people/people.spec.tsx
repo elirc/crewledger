@@ -18,7 +18,7 @@ const profile = {
   startDate: '2025-01-06',
   manager: { id: 'hana', name: 'Hana Brook' },
   isSelf: false,
-  canUpdate: false,
+  canUpdateContact: false,
 };
 const privateDetails = {
   phone: '555 0100',
@@ -108,7 +108,7 @@ describe('profile page', () => {
   });
 
   it('saves only the contact details that someone changed about themself', async () => {
-    const mine = { ...profile, isSelf: true, private: privateDetails };
+    const mine = { ...profile, isSelf: true, canUpdateContact: true, private: privateDetails };
     const calls = mockApi({
       'GET /api/app/employees/petra': mine,
       'PATCH /api/app/me/contact': {
@@ -131,7 +131,11 @@ describe('profile page', () => {
 
   it('shows next to the field what the API refused', async () => {
     mockApi({
-      'GET /api/app/employees/petra': { ...profile, canUpdate: true, private: privateDetails },
+      'GET /api/app/employees/petra': {
+        ...profile,
+        canUpdateContact: true,
+        private: privateDetails,
+      },
       'PATCH /api/app/employees/petra': () => ({
         status: 422,
         body: {

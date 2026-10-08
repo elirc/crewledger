@@ -46,6 +46,9 @@ make sure that a department is empty before it is archived, it **reads** `employ
 flowchart BT
   companies --> platform
   identity --> companies
+  identity --> org
+  identity --> audit
+  audit --> platform
   org --> companies
   people --> org
   people --> identity
@@ -82,6 +85,7 @@ Payloads carry IDs, never copies of records, and **never an amount**.
 | `employee.hired` | people | lifecycle, leave, notifications |
 | `employee.terminated` | people | lifecycle, leave, benefits, identity |
 | `job.changed` | people | reporting |
+| `user.role_granted` | identity | notifications |
 | `compensation.changed` | people | payroll, reporting |
 | `approval.requested` | approvals | notifications |
 | `approval.completed` | approvals | people, time, leave, payroll, notifications |

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { idSchema, pageQuerySchema } from './common';
 
 const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
 
@@ -59,3 +60,45 @@ export type SsoPrompt = z.infer<typeof ssoPromptSchema>;
 
 export const ssoAnswerSchema = z.strictObject({ state: ssoStateSchema, email: emailSchema });
 export type SsoAnswer = z.infer<typeof ssoAnswerSchema>;
+
+/** The roles a company admin can hand out. The others are derived or not theirs to give. */
+export const assignableRoleSchema = roleSchema.extract([
+  'hr_partner',
+  'payroll_admin',
+  'company_admin',
+]);
+
+export const companyUserSchema = z.object({
+  id: idSchema,
+  email: z.string(),
+  displayName: z.string(),
+  employeeId: idSchema.nullable(),
+  disabled: z.boolean(),
+  roles: z.array(assignableRoleSchema),
+  /** Where an HR partner is assigned. What is below these departments is included, not listed. */
+  hrDepartmentIds: z.array(idSchema),
+});
+export type CompanyUser = z.infer<typeof companyUserSchema>;
+
+export const userListQuerySchema = z.strictObject({
+  ...pageQuerySchema.shape,
+  cursor: idSchema.optional(),
+  /** Part of a name or an email address. */
+  search: z.string().trim().max(100).optional(),
+});
+export type UserListQuery = z.infer<typeof userListQuerySchema>;
+
+/** Replaces what someone has, so send every role they should keep. */
+export const assignRolesSchema = z
+  .strictObject({
+    roles: z.array(assignableRoleSchema).transform((roles) => [...new Set(roles)]),
+    hrDepartmentIds: z.array(idSchema.toLowerCase()).max(200).default([]),
+  })
+  .refine(
+    ({ roles, hrDepartmentIds }) => roles.includes('hr_partner') === hrDepartmentIds.length > 0,
+    {
+      path: ['hrDepartmentIds'],
+      message: 'An HR partner needs at least one department, and nobody else has any',
+    },
+  );
+export type AssignRoles = z.infer<typeof assignRolesSchema>;

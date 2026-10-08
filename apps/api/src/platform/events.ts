@@ -31,6 +31,12 @@ export interface DomainEvents {
     requestedBy: string;
     outcome: 'approved' | 'rejected';
   };
+  /** Also when an HR partner gets more departments, because that shows them more salaries. */
+  'user.role_granted': {
+    userId: string;
+    role: 'hr_partner' | 'payroll_admin' | 'company_admin';
+    grantedBy: string;
+  };
 }
 export type EventType = keyof DomainEvents;
 

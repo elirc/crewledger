@@ -81,8 +81,8 @@ export class CalendarService {
   }
 
   /**
-   * Takes the place of choices for later days as well. The days before it keep the calendar
-   * they had, because they may be paid already.
+   * Takes the place of choices for later days as well, planned or already in use. The days
+   * before it keep the calendar they had, because they may be paid already.
    */
   async choose(actor: UserActor, choice: CalendarChoice): Promise<CalendarChoice[]> {
     this.access.assertCompany(actor, 'company.update');

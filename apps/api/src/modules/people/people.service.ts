@@ -12,7 +12,7 @@ import { toDate, toDay, type Day } from '@crewledger/dates';
 import { Prisma, type Employee } from '@crewledger/db';
 import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
-import { employedOn } from '../../platform/history';
+import { describingDay, employedOn } from '../../platform/history';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { OrgService } from '../org';
@@ -173,7 +173,7 @@ export class PeopleService {
 
   /**
    * The job and the manager of today. Someone who has not started yet has their first ones,
-   * and someone who left has their last. AccessService uses the same rule for HR partners.
+   * and someone who left has their last.
    */
   private placements(actor: UserActor, who: Prisma.Sql): Promise<Placement[]> {
     return this.prisma.client.$queryRaw<Placement[]>`
@@ -181,7 +181,7 @@ export class PeopleService {
         j.position_id AS "positionId", m.manager_id AS "managerId"
       FROM employees e
       CROSS JOIN LATERAL (
-        SELECT GREATEST(LEAST(${actor.today}::date, e.end_date - 1), e.start_date) AS day
+        SELECT ${describingDay(actor.today)} AS day
       ) AS relevant
       JOIN job_assignments j ON j.company_id = e.company_id AND j.employee_id = e.id
         AND j.superseded_at IS NULL AND j.effective_from <= relevant.day

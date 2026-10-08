@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@crewledger/db';
 import { scopesFor, type Permission } from '@crewledger/permissions';
 import type { SystemActor, UserActor } from './actor';
+import { describingDay } from './history';
 import { AppError } from './problem';
 import { PrismaService } from './prisma.service';
 
@@ -139,7 +140,7 @@ export class AccessService {
         FROM job_assignments j
         JOIN employees e ON e.company_id = j.company_id AND e.id = j.employee_id
         CROSS JOIN LATERAL (
-          SELECT GREATEST(LEAST(${actor.today}::date, e.end_date - 1), e.start_date) AS day
+          SELECT ${describingDay(actor.today)} AS day
         ) AS relevant
         WHERE j.company_id = ${actor.companyId}::uuid
           AND j.department_id = ANY(${departments}::uuid[])

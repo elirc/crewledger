@@ -47,7 +47,7 @@ export const employeeProfileSchema = employeeSummarySchema.extend({
   /** Left out for people who may not see it. */
   private: employeePrivateSchema.optional(),
   isSelf: z.boolean(),
-  canUpdate: z.boolean(),
+  canUpdateContact: z.boolean(),
 });
 export type EmployeeProfile = z.infer<typeof employeeProfileSchema>;
 

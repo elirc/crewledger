@@ -80,7 +80,7 @@ function PrivatePart({
       {editing ? (
         <ContactForm person={person} details={details} onDone={() => setEditing(false)} />
       ) : (
-        (person.isSelf || person.canUpdate) && (
+        person.canUpdateContact && (
           <Button variant="secondary" onClick={() => setEditing(true)}>
             Change contact details
           </Button>

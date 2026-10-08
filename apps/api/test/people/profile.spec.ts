@@ -64,7 +64,7 @@ describe('employee profile', () => {
       startDate: '2024-01-01',
       manager: { id: hana.id, name: 'Hana Brook' },
       isSelf: false,
-      canUpdate: false,
+      canUpdateContact: false,
     });
   });
 
@@ -83,7 +83,7 @@ describe('employee profile', () => {
       nationalId: 'FAKE-ID-00001234',
       endDate: null,
     });
-    expect(res.body).toMatchObject({ isSelf: true, canUpdate: false });
+    expect(res.body).toMatchObject({ isSelf: true, canUpdateContact: true });
     expect(res.text).not.toContain('3350000');
   });
 
@@ -150,6 +150,14 @@ describe('employee profile', () => {
       await client.patch(`/api/app/employees/${hana.id}`).send({ phone: null }).expect(403);
       // Their own record through the HR route needs the HR permission as well.
       await client.patch(url()).send({ phone: null }).expect(403);
+    });
+
+    it('can be kept up to date by someone who left, but not for colleagues', async () => {
+      const gone = await t.make.employee(companyId, { endDate: '2025-03-01' });
+      const former = await signIn(gone);
+      const res = await former.patch(own).send({ address: '3 Test Lane' }).expect(200);
+      expect(res.body).toMatchObject({ status: 'left', private: { address: '3 Test Lane' } });
+      await former.patch(url()).send({ address: '3 Test Lane' }).expect(403);
     });
 
     it('do not include anything else', async () => {

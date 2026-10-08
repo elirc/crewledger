@@ -33,6 +33,7 @@ export const matrix = {
   'employee.read_private': ['self', '-', 'dept', 'company', 'company', '-'],
   'employee.read_national_id': ['self', '-', '-', 'company', '-', '-'],
   'employee.update': ['-', '-', 'dept', '-', 'company', '-'],
+  'contact_details.update': ['self', '-', '-', '-', '-', '-'],
   'employee.hire': ['-', '-', 'dept', '-', 'company', '-'],
   'employee.terminate': ['-', '-', 'dept', '-', 'company', '-'],
   'compensation.read': ['self', 'line', 'dept', 'company', '-', '-'],

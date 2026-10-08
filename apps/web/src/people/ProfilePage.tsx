@@ -16,7 +16,7 @@ export function ProfilePage() {
     queryFn: ({ signal }) => api<EmployeeProfile>(`/api/app/employees/${id}`, { signal }),
   });
   if (profile.isPending) return <Loading />;
-  if (profile.isError) {
+  if (profile.isLoadingError) {
     // 422 is an address that does not even look like an ID.
     return profile.error instanceof ApiError && [404, 422].includes(profile.error.status) ? (
       <NotFound />
@@ -27,6 +27,10 @@ export function ProfilePage() {
   const person = profile.data;
   return (
     <>
+      {/* Loading it again failed. What we have stays, and so does a form that is open. */}
+      {profile.isError && (
+        <ErrorMessage error={profile.error} retry={() => void profile.refetch()} />
+      )}
       <h1>
         {person.firstName} {person.lastName}
       </h1>
@@ -62,7 +66,7 @@ function PrivatePart({
       <h2 id="private-heading">Private details</h2>
       <p className="muted">
         {person.isSelf
-          ? 'Only you, HR and payroll can see this.'
+          ? 'Only you, HR, payroll and company administrators can see this. Only you and payroll see your whole national ID.'
           : 'Colleagues and managers cannot see this.'}
       </p>
       <dl className="facts">

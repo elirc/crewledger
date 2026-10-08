@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderRoute } from '../../test/render';
 
@@ -94,6 +94,18 @@ describe('people page', () => {
   });
 });
 
+/** Someone comes back to the tab after a minute, and the page loads its data again. */
+async function comeBackLater(calls: unknown[]) {
+  const before = calls.length;
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+  try {
+    window.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(calls).toHaveLength(before + 1));
+  } finally {
+    clock.mockRestore();
+  }
+}
+
 describe('profile page', () => {
   it('shows a colleague without private details or a way to change them', async () => {
     mockApi({ 'GET /api/app/employees/petra': profile });
@@ -127,6 +139,45 @@ describe('profile page', () => {
       method: 'PATCH',
       body: { phone: null, address: '2 Test Lane' },
     });
+  });
+
+  it('does not undo what someone else changed while the form was open', async () => {
+    let current = { ...profile, canUpdateContact: true, private: privateDetails };
+    const calls = mockApi({
+      'GET /api/app/employees/petra': () => ({ status: 200, body: current }),
+      'PATCH /api/app/employees/petra': () => ({ status: 200, body: current }),
+    });
+    renderRoute('/people/petra');
+    await userEvent.click(await screen.findByRole('button', { name: 'Change contact details' }));
+    current = {
+      ...current,
+      positionTitle: 'Senior picker',
+      private: { ...privateDetails, phone: '555 0199' },
+    };
+    await comeBackLater(calls);
+    await screen.findByText('Senior picker, Warehouse');
+    await userEvent.clear(screen.getByLabelText('Address'));
+    await userEvent.type(screen.getByLabelText('Address'), '2 Test Lane');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.at(-1)?.method).toBe('PATCH'));
+    expect(calls.at(-1)?.body).toEqual({ address: '2 Test Lane' });
+  });
+
+  it('keeps an open form when loading the profile again fails', async () => {
+    let online = true;
+    const calls = mockApi({
+      'GET /api/app/employees/petra': () =>
+        online
+          ? { status: 200, body: { ...profile, canUpdateContact: true, private: privateDetails } }
+          : { status: 400, body: { detail: 'Not now' } },
+    });
+    renderRoute('/people/petra');
+    await userEvent.click(await screen.findByRole('button', { name: 'Change contact details' }));
+    await userEvent.type(screen.getByLabelText('Personal email'), 'petra@home.example');
+    online = false;
+    await comeBackLater(calls);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not now');
+    expect(screen.getByLabelText('Personal email')).toHaveValue('petra@home.example');
   });
 
   it('shows next to the field what the API refused', async () => {

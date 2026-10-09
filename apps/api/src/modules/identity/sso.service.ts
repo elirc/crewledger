@@ -11,16 +11,17 @@ export const SSO_PATH = '/api/app/auth/sso';
 export const STATE_SECONDS = 10 * 60;
 
 /**
- * The mock identity provider believes whatever address it is given. In production that would
- * let anyone in as anyone, so there every step of the flow is closed, not only its page.
+ * The mock identity provider believes whatever address it is given, so it lets anyone in as
+ * anyone. Every step of the flow is closed unless someone switched it on, and in production
+ * even then. NODE_ENV alone is not enough, because it means development when it is missing.
  */
 @Injectable()
 export class MockSsoGuard implements CanActivate {
   constructor(@Inject(ENV) private readonly env: Env) {}
 
   canActivate(): boolean {
-    if (this.env.NODE_ENV === 'production') throw AppError.notFound('Single sign-on');
-    return true;
+    if (this.env.SSO_MOCK === 'on' && this.env.NODE_ENV !== 'production') return true;
+    throw AppError.notFound('Single sign-on');
   }
 }
 

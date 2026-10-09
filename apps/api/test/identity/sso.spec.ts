@@ -1,3 +1,4 @@
+import { loadEnv } from '@crewledger/config';
 import type { User } from '@crewledger/db';
 import { ENV, type Env } from '../../src/platform/env';
 import { RedisService } from '../../src/platform/redis.service';
@@ -156,9 +157,15 @@ describe('single sign-on through the mock identity provider', () => {
     expect(res.headers['content-security-policy']).toContain("default-src 'none'");
   });
 
-  it('is closed in production at every step', async () => {
+  it.each([
+    ['in production', { NODE_ENV: 'production' }],
+    ['when nobody switched the mock on', { SSO_MOCK: undefined }],
+  ])('is closed at every step %s', async (_when, setting) => {
     const { state, cookie } = await start();
-    jest.replaceProperty(t.app.get<Env>(ENV), 'NODE_ENV', 'production');
+    // Read from the environment again, so that this covers the default as well.
+    const env = loadEnv({ ...process.env, ...setting });
+    jest.replaceProperty(t.app.get<Env>(ENV), 'NODE_ENV', env.NODE_ENV);
+    jest.replaceProperty(t.app.get<Env>(ENV), 'SSO_MOCK', env.SSO_MOCK);
     await t.http().get(`${base}/start`).query({ email: user.email }).expect(404);
     await t.http().get(`${base}/mock`).query({ state }).expect(404);
     await finish(state, cookie).expect(404);

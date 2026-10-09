@@ -14,6 +14,8 @@ const schema = z.object({
     .string()
     .regex(/^[\w-]+$/)
     .default('crewledger'),
+  /** Lets anyone sign in as anyone. Off unless someone asks for it, and never in production. */
+  SSO_MOCK: z.enum(['on', 'off']).default('off'),
   LOG_LEVEL: z.enum(['silent', 'debug', 'info', 'warn', 'error']).default('info'),
 });
 

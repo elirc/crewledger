@@ -11,6 +11,7 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...valid, API_PORT: '4999' })).toMatchObject({
       API_PORT: 4999,
       NODE_ENV: 'development',
+      SSO_MOCK: 'off',
     });
   });
 

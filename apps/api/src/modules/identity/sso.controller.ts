@@ -8,6 +8,7 @@ import {
   Query,
   Req,
   Res,
+  UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -24,6 +25,7 @@ import { ENV, type Env } from '../../platform/env';
 import { zod } from '../../platform/validation';
 import { cookieOptions, readCookie, setSessionCookie } from './cookies';
 import { mockProviderPage } from './sso-mock-page';
+import { SsoRefusalFilter } from './sso-refusal.filter';
 import { MockSsoGuard, SSO_PATH, SsoService, STATE_SECONDS } from './sso.service';
 
 const STATE_COOKIE = 'cl_sso_state';
@@ -32,6 +34,7 @@ const STATE_COOKIE = 'cl_sso_state';
 @Controller(SSO_PATH)
 @Allow('public')
 @UseGuards(MockSsoGuard)
+@UseFilters(SsoRefusalFilter)
 export class SsoController {
   private readonly stateCookie: CookieOptions;
 

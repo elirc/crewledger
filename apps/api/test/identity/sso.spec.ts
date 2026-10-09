@@ -149,6 +149,22 @@ describe('single sign-on through the mock identity provider', () => {
     await finish(state, cookie).expect(401);
   });
 
+  it('sends a browser back to the sign-in page with the reason', async () => {
+    const accept = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+    const page = (code: string) => `http://localhost:5180/sign-in?sso=${code}`;
+
+    const { state, cookie } = await start();
+    const stranger = finish(state, cookie, 'nobody@fernhill.example').set('accept', accept);
+    expect((await stranger.expect(303)).headers.location).toBe(page('sso_no_account'));
+    const again = finish(state, cookie).set('accept', accept);
+    expect((await again.expect(303)).headers.location).toBe(page('sso_expired'));
+
+    const elsewhere = t.http().get(`${base}/start`).query({ email: 'a@elsewhere.example' });
+    const res = await elsewhere.set('accept', accept).expect(303);
+    expect(res.headers.location).toBe(page('sso_not_set_up'));
+    expect(await sessions()).toBe(0);
+  });
+
   it('does not put text from the link into the page as HTML', async () => {
     const { state } = await start();
     const hint = '"><script>alert(1)</script>';

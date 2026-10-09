@@ -52,6 +52,9 @@ export const redirected: Reply = { status: 0 };
 /** Someone comes back to this tab from another one. */
 export const comeBack = () => window.dispatchEvent(new Event('visibilitychange'));
 
+/** Someone comes back from another window. This one was visible all the time. */
+export const changeWindow = () => window.dispatchEvent(new Event('focus'));
+
 const whoAsks = 'GET /api/app/me';
 
 /**

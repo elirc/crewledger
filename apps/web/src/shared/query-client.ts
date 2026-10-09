@@ -4,7 +4,7 @@ import { ApiError, isSignedOut } from './api';
 import { meQuery } from './me';
 
 type AnyQuery = Pick<Query, 'queryKey'>;
-const isMe = (query: AnyQuery) => query.queryKey[0] === meQuery.queryKey[0];
+const isMe = (query: AnyQuery) => query.queryKey.length === 1 && query.queryKey[0] === 'me';
 
 export function createQueryClient() {
   /**
@@ -14,7 +14,7 @@ export function createQueryClient() {
    */
   let owner: string | null = null;
   const belongsTo = (userId: string | null) => {
-    if (owner !== null && owner !== userId) {
+    if (owner !== userId) {
       client.removeQueries({ predicate: (query) => !isMe(query) });
     }
     owner = userId;

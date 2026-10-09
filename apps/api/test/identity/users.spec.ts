@@ -30,8 +30,17 @@ describe('accounts of a company', () => {
     return res.body;
   };
   const names = (page: Page<CompanyUser>) => page.items.map((item) => item.displayName);
+  /** What an admin sees on a page that was loaded just now. */
+  const current = async (userId: string) => {
+    const roles = await t.prisma.userRole.findMany({ where: { userId } });
+    const departments = await t.prisma.hrPartnerDepartment.findMany({ where: { userId } });
+    return {
+      roles: roles.map((row) => row.role),
+      hrDepartmentIds: departments.map((row) => row.departmentId),
+    };
+  };
   const assign = async (id: string, body: object, as = admin) =>
-    (await t.as(as)).put(`/api/app/users/${id}/roles`).send(body);
+    (await t.as(as)).put(`/api/app/users/${id}/roles`).send({ before: await current(id), ...body });
   const rolesOf = async (user: User) =>
     (await t.prisma.userRole.findMany({ where: { userId: user.id } })).map((row) => row.role);
 
@@ -185,6 +194,41 @@ describe('accounts of a company', () => {
       });
       expect(await t.prisma.hrPartnerDepartment.count()).toBe(0);
       expect(await t.prisma.outboxEvent.count()).toBe(0);
+    });
+
+    it('does not bring back what another admin took away in the meantime', async () => {
+      const marta = await named('Marta Lindgren', ['company_admin']);
+      const greta = await named('Greta Holm', ['payroll_admin']);
+      const department = await t.make.department(companyId);
+      const before = await current(greta.id);
+      expect((await assign(greta.id, { before, roles: [] })).status).toBe(200);
+
+      const partner = { roles: ['payroll_admin', 'hr_partner'], hrDepartmentIds: [department.id] };
+      const late = await assign(greta.id, { before, ...partner }, marta);
+      expect([late.status, late.body.code]).toEqual([409, 'roles_changed']);
+      expect(await rolesOf(greta)).toEqual([]);
+      expect(await t.prisma.auditEntry.count()).toBe(1);
+    });
+
+    it('notices that the departments changed as well', async () => {
+      const [ops, sales] = [await t.make.department(companyId), await t.make.department(companyId)];
+      const partner = await t.make.user(companyId, {
+        roles: ['hr_partner'],
+        hrDepartmentIds: [ops.id, sales.id],
+      });
+      const before = await current(partner.id);
+      const save = (ids: string[]) =>
+        assign(partner.id, { before, roles: ['hr_partner'], hrDepartmentIds: ids });
+      expect((await save([ops.id])).status).toBe(200);
+      expect((await save([ops.id, sales.id])).status).toBe(409);
+      expect((await current(partner.id)).hrDepartmentIds).toEqual([ops.id]);
+    });
+
+    it('wants to know what the admin was looking at', async () => {
+      const petra = await named('Petra Vance');
+      const res = await assign(petra.id, { before: undefined, roles: ['payroll_admin'] });
+      expect(res.status).toBe(422);
+      expect(res.body.errors).toMatchObject([{ path: 'before' }]);
     });
 
     it('records nothing when nothing changes', async () => {

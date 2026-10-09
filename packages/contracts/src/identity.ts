@@ -88,11 +88,24 @@ export const userListQuerySchema = z.strictObject({
 });
 export type UserListQuery = z.infer<typeof userListQuerySchema>;
 
+const assignmentFields = {
+  roles: z.array(assignableRoleSchema).transform((roles) => [...new Set(roles)]),
+  hrDepartmentIds: z
+    .array(idSchema.toLowerCase())
+    .max(200)
+    .default([])
+    .transform((ids) => [...new Set(ids)]),
+};
+
 /** Replaces what someone has, so send every role they should keep. */
 export const assignRolesSchema = z
   .strictObject({
-    roles: z.array(assignableRoleSchema).transform((roles) => [...new Set(roles)]),
-    hrDepartmentIds: z.array(idSchema.toLowerCase()).max(200).default([]),
+    ...assignmentFields,
+    /**
+     * What the admin was looking at. If it is no longer true, the change is refused, because
+     * saving an old page would bring back what a colleague has just taken away.
+     */
+    before: z.strictObject(assignmentFields),
   })
   .refine(
     ({ roles, hrDepartmentIds }) => roles.includes('hr_partner') === hrDepartmentIds.length > 0,

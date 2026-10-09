@@ -90,7 +90,17 @@ export class UsersService {
       if (!scopesFor(mine, 'user.assign_role').has('company')) throw AppError.forbidden();
 
       const { companyId } = actor;
-      const before = toCompanyUser(target).roles;
+      const partners = await this.org.partnerDepartments(tx, companyId, [target.id]);
+      const { roles: before, hrDepartmentIds } = toCompanyUser(target, partners.get(target.id));
+      if (
+        !sameMembers(before, input.before.roles) ||
+        !sameMembers(hrDepartmentIds, input.before.hrDepartmentIds)
+      ) {
+        throw AppError.conflict(
+          'roles_changed',
+          'Someone else has just changed these roles. Reload and try again',
+        );
+      }
       const added = input.roles.filter((role) => !before.includes(role));
       const removed = before.filter((role) => !input.roles.includes(role));
       await tx.userRole.deleteMany({ where: { userId: target.id, role: { in: removed } } });
@@ -151,6 +161,9 @@ export class UsersService {
     };
   }
 }
+
+const sameMembers = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((member) => b.includes(member));
 
 function toCompanyUser(row: UserRow, hrDepartmentIds: string[] = []): CompanyUser {
   return {

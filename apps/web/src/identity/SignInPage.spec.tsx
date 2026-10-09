@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { comeBack, meAs, mockApi, redirected, renderRoute } from '../../test/render';
+import { changeWindow, comeBack, meAs, mockApi, redirected, renderRoute } from '../../test/render';
 import { browser } from './sso';
 
 const guest = { status: 401, body: { code: 'unauthenticated', detail: 'Sign in to continue' } };
@@ -199,9 +199,10 @@ describe('a session that ended', () => {
   });
 
   it.each([
-    ['after the first session ended', true],
-    ['straight away', false],
-  ])('hides one person from another who signs in from a second tab, %s', async (_when, ends) => {
+    ['a second tab, after the first session ended', comeBack, true],
+    ['a second tab', comeBack, false],
+    ['a second window', changeWindow, false],
+  ])('hides one person from another who signs in from %s', async (_where, goBack, ends) => {
     const session: Session = apiWithSession(['Petra Vance'], {
       'GET /api/app/employees/petra': () =>
         session.name === 'Petra Vance'
@@ -213,11 +214,11 @@ describe('a session that ended', () => {
     expect(await screen.findByText('1 Test Lane')).toBeInTheDocument();
     if (ends) {
       session.name = null;
-      comeBack();
+      goBack();
       await screen.findByRole('heading', { name: 'Sign in' });
     }
     session.name = 'Hana Brook';
-    comeBack();
+    goBack();
     await screen.findByRole('button', { name: 'Account of Hana Brook' });
     expect(screen.queryByText('1 Test Lane')).not.toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent('You do not have access to this');

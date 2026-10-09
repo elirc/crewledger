@@ -75,7 +75,11 @@ export const companyUserSchema = z.object({
   employeeId: idSchema.nullable(),
   disabled: z.boolean(),
   roles: z.array(assignableRoleSchema),
-  /** Where an HR partner is assigned. What is below these departments is included, not listed. */
+  /**
+   * Where an HR partner is assigned. What is below these departments is included, not listed.
+   * Some may be archived, and the department tree leaves those out. Send them back when you
+   * change something else: once they are taken away, nobody can assign them again.
+   */
   hrDepartmentIds: z.array(idSchema),
 });
 export type CompanyUser = z.infer<typeof companyUserSchema>;

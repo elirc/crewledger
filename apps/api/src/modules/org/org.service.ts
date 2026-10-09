@@ -263,6 +263,9 @@ export class OrgService {
    * Replaces the departments of an HR partner and returns what changed. Identity decides
    * who may do this, and audits it. An archived department can stay but not be added, because
    * it would open the records and the pay of everyone who left from there.
+   *
+   * Lock the account first. Otherwise two changes at the same moment can both leave their
+   * departments behind.
    */
   async assignPartner(
     tx: Db,

@@ -194,6 +194,29 @@ describe('departments', () => {
       await admin.post(url(finance.id, '/archive')).expect(204);
     });
 
+    it('is not given to an HR partner at the same moment', async () => {
+      const petra = await t.make.user(companyId);
+      const res = await overtakenBy(
+        async (tx) => {
+          // Archiving takes this lock. The update alone takes a weaker one, which nobody waits for.
+          await tx.$queryRaw`
+            SELECT id FROM departments WHERE id = ${finance.id}::uuid FOR UPDATE`;
+          await tx.department.update({
+            where: { id: finance.id },
+            data: { archivedAt: new Date() },
+          });
+        },
+        () =>
+          admin.put(`/api/app/users/${petra.id}/roles`).send({
+            roles: ['hr_partner'],
+            hrDepartmentIds: [finance.id],
+            before: { roles: [] },
+          }),
+      );
+      expect([res.status, res.body.code]).toEqual([409, 'department_archived']);
+      expect(await t.prisma.hrPartnerDepartment.count()).toBe(0);
+    });
+
     it('cannot be changed or used any more', async () => {
       await admin.post(url(finance.id, '/archive')).expect(204);
       const refused = [

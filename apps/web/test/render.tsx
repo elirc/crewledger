@@ -46,6 +46,9 @@ interface Call {
 }
 type Reply = { status: number; body?: unknown };
 
+/** What fetch makes of a redirect that it was told not to follow. */
+export const redirected: Reply = { status: 0 };
+
 const whoAsks = 'GET /api/app/me';
 
 /**
@@ -75,8 +78,9 @@ export function mockApi(table: Record<string, unknown | ((call: Call) => Reply)>
         ? (entry as (c: Call) => Reply)(call)
         : { status: 200, body: entry };
     return {
-      ok: reply.status < 400,
+      ok: reply.status >= 200 && reply.status < 300,
       status: reply.status,
+      type: reply === redirected ? 'opaqueredirect' : 'basic',
       text: async () => (reply.body === undefined ? '' : JSON.stringify(reply.body)),
     } as Response;
   }) as typeof fetch;

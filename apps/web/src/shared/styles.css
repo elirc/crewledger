@@ -393,6 +393,12 @@ main:focus {
   width: 100%;
 }
 
+.sign-in__or {
+  margin-block: 0.5rem;
+  color: var(--muted);
+  text-align: center;
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));

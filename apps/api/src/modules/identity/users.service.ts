@@ -119,7 +119,7 @@ export class UsersService {
         hrDepartmentsRemoved: departments.removed,
       };
       if (Object.values(changes).some((list) => list.length > 0)) {
-        const subject = { type: 'user', id: target.id };
+        const subject = { type: 'user', id: target.id, companyId };
         await this.audit.record(tx, actor, 'user.roles_changed', subject, changes);
       }
       // Another department shows an HR partner more salaries, so it counts as a new grant.

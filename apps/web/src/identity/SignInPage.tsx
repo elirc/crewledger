@@ -6,18 +6,19 @@ import { Field, Form, textOf } from '../shared/form';
 import { meQuery } from '../shared/me';
 import { safeNext } from '../shared/next';
 import { Button, PageHeader } from '../shared/ui';
-import { startSso } from './sso';
+import { ssoRefusal, startSso } from './sso';
 
 export function SignInPage() {
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'));
+  const refused = params.get('sso');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const me = useQuery(meQuery);
   const signIn = useMutation({
     mutationFn: (body: SignIn) => api<void>('/api/app/auth/sign-in', { method: 'POST', body }),
     onSuccess: () => {
-      // After a session ran out, this may be someone else than before.
+      // Otherwise the next page still thinks that nobody is signed in.
       queryClient.clear();
       return navigate(next, { replace: true });
     },
@@ -29,6 +30,11 @@ export function SignInPage() {
     <main className="sign-in">
       <p className="brand">Crewledger</p>
       <PageHeader title="Sign in" />
+      {refused !== null && signIn.isIdle && sso.isIdle && (
+        <div className="alert" role="alert">
+          <p>{ssoRefusal(refused)}</p>
+        </div>
+      )}
       <Form
         error={signIn.error ?? sso.error}
         onSubmit={(values) => {

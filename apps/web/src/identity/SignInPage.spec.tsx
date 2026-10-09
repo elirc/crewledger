@@ -143,6 +143,29 @@ describe('company SSO', () => {
     expect(goTo).not.toHaveBeenCalled();
   });
 
+  it('passes on that the company of this address does not have it', async () => {
+    const detail = 'Single sign-on is not set up for this address. Sign in with your password';
+    apiWithSession([], {
+      [start]: () => ({ status: 404, body: { code: 'sso_not_set_up', detail } }),
+    });
+    renderRoute('/sign-in');
+    await useSso();
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail);
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['sso_no_account', 'There is no active account for this address. Ask your HR team'],
+    ['sso_expired', 'This sign-in took too long or was already used. Start again'],
+    ['Call+555+0100', 'Company SSO did not work. Try again, or sign in with your password'],
+  ])('explains why the API sent the browser back with %s', async (code, message) => {
+    apiWithSession(['Petra Vance']);
+    renderRoute(`/sign-in?sso=${code}`);
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    await signIn();
+    expect(await screen.findByRole('heading', { name: 'Hello, Petra Vance' })).toBeInTheDocument();
+  });
+
   it('says so where there is no single sign-on, until someone tries the password', async () => {
     apiWithSession(['Petra Vance'], {
       [start]: () => ({

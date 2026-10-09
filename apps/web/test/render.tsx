@@ -49,6 +49,9 @@ type Reply = { status: number; body?: unknown };
 /** What fetch makes of a redirect that it was told not to follow. */
 export const redirected: Reply = { status: 0 };
 
+/** Someone comes back to this tab from another one. */
+export const comeBack = () => window.dispatchEvent(new Event('visibilitychange'));
+
 const whoAsks = 'GET /api/app/me';
 
 /**

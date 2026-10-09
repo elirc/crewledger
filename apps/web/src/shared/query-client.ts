@@ -1,16 +1,38 @@
-import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
+import type { Me } from '@crewledger/contracts';
+import { MutationCache, QueryCache, QueryClient, type Query } from '@tanstack/react-query';
 import { ApiError, isSignedOut } from './api';
 import { meQuery } from './me';
 
+type AnyQuery = Pick<Query, 'queryKey'>;
+const isMe = (query: AnyQuery) => query.queryKey[0] === meQuery.queryKey[0];
+
 export function createQueryClient() {
+  /**
+   * Whose data is in the cache. Another person can sign in without this tab doing anything,
+   * for example from a second tab, and must not see what the last one loaded. So this belongs
+   * to the answer to "who am I?" and not to a button. It runs before a page hears the answer.
+   */
+  let owner: string | null = null;
+  const belongsTo = (userId: string | null) => {
+    if (owner !== null && owner !== userId) {
+      client.removeQueries({ predicate: (query) => !isMe(query) });
+    }
+    owner = userId;
+  };
+
   // A session can end while a page is open. Asking again who is signed in shows the sign-in page.
   const checkSession = (error: unknown) => {
     if (isSignedOut(error)) void client.invalidateQueries({ queryKey: meQuery.queryKey });
   };
+
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({
+      onSuccess: (data, query) => {
+        if (isMe(query)) belongsTo((data as Me).user.id);
+      },
       onError: (error, query) => {
-        if (query.queryKey[0] !== meQuery.queryKey[0]) checkSession(error);
+        if (!isMe(query)) checkSession(error);
+        else if (isSignedOut(error)) belongsTo(null);
       },
     }),
     mutationCache: new MutationCache({ onError: checkSession }),

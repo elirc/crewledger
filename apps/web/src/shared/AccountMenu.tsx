@@ -15,8 +15,7 @@ export function AccountMenu() {
   const signOut = useMutation({
     mutationFn: () => api<void>('/api/app/auth/sign-out', { method: 'POST' }),
     onSuccess: () => {
-      // Whoever uses this browser next must not find anything of this person, also not with
-      // the Back button.
+      // Also forgets who it was, so that the Back button asks again.
       queryClient.clear();
       return navigate('/sign-in', { replace: true });
     },

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { mockApi, renderRoute } from '../../test/render';
+import { comeBack, mockApi, renderRoute } from '../../test/render';
 
 const petra = {
   id: 'petra',
@@ -99,7 +99,7 @@ async function comeBackLater(calls: unknown[]) {
   const before = calls.length;
   const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
   try {
-    window.dispatchEvent(new Event('visibilitychange'));
+    comeBack();
     await waitFor(() => expect(calls).toHaveLength(before + 1));
   } finally {
     clock.mockRestore();

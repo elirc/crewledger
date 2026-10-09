@@ -9,6 +9,8 @@ import { ErrorMessage, Loading } from './ui';
 export const meQuery = queryOptions({
   queryKey: ['me'] as const,
   queryFn: ({ signal }) => api<Me>('/api/app/me', { signal }),
+  // Someone may have signed out, or in as another person, in the tab they come from.
+  refetchOnWindowFocus: 'always',
 });
 
 const MeContext = createContext<Me | null>(null);
@@ -19,7 +21,14 @@ export function SignedIn({ children }: { children: ReactNode }) {
   const here = useLocation();
   // Also when we still know who it was. Then the session ended while the page was open.
   if (isSignedOut(me.error)) return <Navigate to={signInPath(here)} replace />;
-  if (me.data) return <MeContext value={me.data}>{children}</MeContext>;
+  if (me.data) {
+    // The key makes every page start again when it is another person. See `createQueryClient`.
+    return (
+      <MeContext key={me.data.user.id} value={me.data}>
+        {children}
+      </MeContext>
+    );
+  }
   return (
     <main className="container">
       {me.isError ? <ErrorMessage error={me.error} retry={() => void me.refetch()} /> : <Loading />}

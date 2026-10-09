@@ -1,33 +1,60 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { meAs, mockApi, redirected, renderRoute } from '../../test/render';
+import { comeBack, meAs, mockApi, redirected, renderRoute } from '../../test/render';
 import { browser } from './sso';
 
 const guest = { status: 401, body: { code: 'unauthenticated', detail: 'Sign in to continue' } };
 
+const petrasProfile = {
+  id: 'petra',
+  number: 'F0004',
+  firstName: 'Petra',
+  lastName: 'Vance',
+  workEmail: 'petra.vance@fernhill.example',
+  status: 'active',
+  positionTitle: 'Picker',
+  departmentName: 'Warehouse',
+  startDate: '2025-01-06',
+  manager: null,
+  isSelf: true,
+  canUpdateContact: true,
+  private: {
+    phone: null,
+    personalEmail: null,
+    address: '1 Test Lane',
+    birthDate: '1990-04-02',
+    nationalId: 'FAKE-ID-00000004',
+    endDate: null,
+  },
+};
+
+interface Session {
+  /** Who the cookie belongs to. Setting it is what happens in another tab. */
+  name: string | null;
+  calls: ReturnType<typeof mockApi>;
+}
+
 /** An API with a session: signing in and out change the answer to "who am I?". */
-function apiWithSession(names: string[], table: Parameters<typeof mockApi>[0] = {}) {
-  let current: string | null = null;
-  const session = {
-    end: () => (current = null),
-    calls: mockApi({
-      'GET /api/app/me': () => {
-        if (!current) return guest;
-        const me = meAs('employee');
-        return { status: 200, body: { ...me, user: { ...me.user, displayName: current } } };
-      },
-      'POST /api/app/auth/sign-in': () => {
-        current = names.shift()!;
-        return { status: 204 };
-      },
-      'POST /api/app/auth/sign-out': () => {
-        current = null;
-        return { status: 204 };
-      },
-      'GET /api/app/org/chart': () => (current ? { status: 200, body: { items: [] } } : guest),
-      ...table,
-    }),
-  };
+function apiWithSession(names: string[], table: Parameters<typeof mockApi>[0] = {}): Session {
+  const session: Session = { name: null, calls: [] };
+  session.calls = mockApi({
+    'GET /api/app/me': () => {
+      const { name } = session;
+      if (!name) return guest;
+      const me = meAs('employee');
+      return { status: 200, body: { ...me, user: { ...me.user, id: name, displayName: name } } };
+    },
+    'POST /api/app/auth/sign-in': () => {
+      session.name = names.shift()!;
+      return { status: 204 };
+    },
+    'POST /api/app/auth/sign-out': () => {
+      session.name = null;
+      return { status: 204 };
+    },
+    'GET /api/app/org/chart': () => (session.name ? { status: 200, body: { items: [] } } : guest),
+    ...table,
+  });
   return session;
 }
 
@@ -140,12 +167,38 @@ describe('a session that ended', () => {
     const { router } = renderRoute('/');
     await signIn();
     await screen.findByRole('heading', { name: 'Hello, Petra Vance' });
-    session.end();
+    session.name = null;
     await userEvent.click(screen.getAllByRole('link', { name: 'Org chart' })[0]!);
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(router.state.location.search).toBe('?next=%2Forg');
     await signIn();
     expect(await screen.findByRole('heading', { name: 'Org chart' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['after the first session ended', true],
+    ['straight away', false],
+  ])('hides one person from another who signs in from a second tab, %s', async (_when, ends) => {
+    const session: Session = apiWithSession(['Petra Vance'], {
+      'GET /api/app/employees/petra': () =>
+        session.name === 'Petra Vance'
+          ? { status: 200, body: petrasProfile }
+          : { status: 403, body: { code: 'forbidden', detail: 'You do not have access to this' } },
+    });
+    renderRoute('/people/petra');
+    await signIn();
+    expect(await screen.findByText('1 Test Lane')).toBeInTheDocument();
+    if (ends) {
+      session.name = null;
+      comeBack();
+      await screen.findByRole('heading', { name: 'Sign in' });
+    }
+    session.name = 'Hana Brook';
+    comeBack();
+    await screen.findByRole('button', { name: 'Account of Hana Brook' });
+    expect(screen.queryByText('1 Test Lane')).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('You do not have access to this');
+    expect(screen.queryByText('1 Test Lane')).not.toBeInTheDocument();
   });
 
   it('leaves nothing for the next person at the same computer', async () => {

@@ -1,6 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { meAs, mockApi, renderRoute } from '../../test/render';
+import { meAs, mockApi, redirected, renderRoute } from '../../test/render';
+import { browser } from './sso';
 
 const guest = { status: 401, body: { code: 'unauthenticated', detail: 'Sign in to continue' } };
 
@@ -75,6 +76,61 @@ describe('signing in', () => {
     const { router } = renderRoute('/sign-in?next=/org');
     expect(await screen.findByRole('heading', { name: 'Org chart' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/org');
+  });
+});
+
+describe('company SSO', () => {
+  const start = 'GET /api/app/auth/sso/start';
+  const useSso = async () =>
+    userEvent.click(await screen.findByRole('button', { name: 'Use company SSO' }));
+  let goTo: jest.SpyInstance;
+  beforeEach(() => {
+    goTo = jest.spyOn(browser, 'goTo').mockImplementation(() => {});
+  });
+  afterEach(() => goTo.mockRestore());
+
+  it('leaves for the identity provider with the address someone typed', async () => {
+    apiWithSession([], { [start]: () => redirected });
+    renderRoute('/sign-in');
+    await userEvent.type(await screen.findByLabelText('Work email'), 'petra+x@fernhill.example');
+    await useSso();
+    await waitFor(() => expect(goTo).toHaveBeenCalledTimes(1));
+    expect(goTo).toHaveBeenCalledWith('/api/app/auth/sso/start?email=petra%2Bx%40fernhill.example');
+  });
+
+  it('stays here when the API says no', async () => {
+    apiWithSession([], {
+      [start]: () => ({
+        status: 422,
+        body: {
+          code: 'validation_failed',
+          detail: 'Some fields need attention',
+          errors: [{ path: 'email', message: 'Enter an email address' }],
+        },
+      }),
+    });
+    renderRoute('/sign-in');
+    await useSso();
+    const email = await screen.findByLabelText('Work email');
+    await waitFor(() => expect(email).toHaveAccessibleDescription('Enter an email address'));
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
+  it('says so where there is no single sign-on, until someone tries the password', async () => {
+    apiWithSession(['Petra Vance'], {
+      [start]: () => ({
+        status: 404,
+        body: { code: 'not_found', detail: 'Single sign-on was not found' },
+      }),
+    });
+    renderRoute('/sign-in');
+    await useSso();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Company SSO is not available here. Sign in with your password',
+    );
+    expect(goTo).not.toHaveBeenCalled();
+    await signIn();
+    expect(await screen.findByRole('heading', { name: 'Hello, Petra Vance' })).toBeInTheDocument();
   });
 });
 

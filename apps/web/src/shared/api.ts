@@ -22,6 +22,8 @@ interface Options {
   query?: Record<string, string | number | boolean | undefined>;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** `manual` takes a redirect as a yes, without following it. */
+  redirect?: 'manual';
 }
 
 /** Calls our API and turns every failure into an ApiError with a message we can show. */
@@ -38,6 +40,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     response = await fetch(url, {
       method: options.method ?? 'GET',
       credentials: 'same-origin',
+      redirect: options.redirect,
       signal: options.signal,
       headers: {
         ...(options.body !== undefined && !isForm ? { 'content-type': 'application/json' } : {}),
@@ -50,7 +53,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     throw new ApiError(0, 'network', 'We could not reach Crewledger. Check your connection.');
   }
 
-  if (response.status === 204) return undefined as T;
+  if (response.status === 204 || response.type === 'opaqueredirect') return undefined as T;
   const text = await response.text();
   const data: unknown = text ? safeParse(text) : undefined;
   if (response.ok) return data as T;

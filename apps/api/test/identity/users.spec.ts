@@ -280,6 +280,28 @@ describe('accounts of a company', () => {
       expect(await t.prisma.auditEntry.count()).toBe(0);
     });
 
+    it('keeps an archived department that someone has, and adds no other', async () => {
+      const [kept, open, closed] = [
+        await t.make.department(companyId),
+        await t.make.department(companyId),
+        await t.make.department(companyId),
+      ];
+      const partner = await t.make.user(companyId, {
+        roles: ['hr_partner'],
+        hrDepartmentIds: [kept.id],
+      });
+      await t.prisma.department.updateMany({
+        where: { id: { in: [kept.id, closed.id] } },
+        data: { archivedAt: new Date() },
+      });
+      const save = (...ids: string[]) =>
+        assign(partner.id, { roles: ['hr_partner'], hrDepartmentIds: ids });
+      expect((await save(kept.id, open.id)).status).toBe(200);
+      const res = await save(kept.id, open.id, closed.id);
+      expect([res.status, res.body.code]).toEqual([409, 'department_archived']);
+      expect((await current(partner.id)).hrDepartmentIds.sort()).toEqual([kept.id, open.id].sort());
+    });
+
     it('leaves one admin when two remove each other at the same moment', async () => {
       const second = await named('Marta Lindgren', ['company_admin']);
       const results = await Promise.all([

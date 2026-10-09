@@ -261,7 +261,8 @@ export class OrgService {
 
   /**
    * Replaces the departments of an HR partner and returns what changed. Identity decides
-   * who may do this, and audits it.
+   * who may do this, and audits it. An archived department can stay but not be added, because
+   * it would open the records and the pay of everyone who left from there.
    */
   async assignPartner(
     tx: Db,
@@ -270,8 +271,12 @@ export class OrgService {
     departmentIds: string[],
   ): Promise<{ added: string[]; removed: string[] }> {
     const wanted = [...new Set(departmentIds)];
-    const known = await tx.department.count({ where: { companyId, id: { in: wanted } } });
-    if (known !== wanted.length) {
+    // Waits for someone who is archiving one of them right now.
+    const known = await tx.$queryRaw<{ id: string; archived: boolean }[]>`
+      SELECT id, archived_at IS NOT NULL AS archived FROM departments
+      WHERE company_id = ${companyId}::uuid AND id = ANY(${wanted}::uuid[])
+      ORDER BY id FOR KEY SHARE`;
+    if (known.length !== wanted.length) {
       throw AppError.invalid('unknown_department', 'One of the departments does not exist', [
         { path: 'hrDepartmentIds', message: 'Choose departments of your company' },
       ]);
@@ -279,6 +284,7 @@ export class OrgService {
     const before = (await this.partnerDepartments(tx, companyId, [userId])).get(userId) ?? [];
     const added = wanted.filter((id) => !before.includes(id));
     const removed = before.filter((id) => !wanted.includes(id));
+    if (known.some((row) => row.archived && added.includes(row.id))) throw departmentArchived();
     await tx.hrPartnerDepartment.deleteMany({
       where: { companyId, userId, departmentId: { in: removed } },
     });

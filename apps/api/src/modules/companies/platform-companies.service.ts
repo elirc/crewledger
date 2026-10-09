@@ -11,6 +11,7 @@ import type { SystemActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
+import { AuditService } from '../audit';
 import { CompaniesService } from './companies.service';
 
 /**
@@ -24,6 +25,7 @@ export class PlatformCompaniesService {
     private readonly access: AccessService,
     private readonly clock: Clock,
     private readonly companies: CompaniesService,
+    private readonly audit: AuditService,
   ) {}
 
   /** Sorted by name. The cursor is the ID of the last company on the previous page. */
@@ -69,7 +71,8 @@ export class PlatformCompaniesService {
         throw taken('email_taken', 'admin.email', 'This email address already has an account');
       }
       await tx.userRole.create({ data: { userId: user.id, role: 'company_admin' } });
-      await this.audit(tx, actor, companyId, 'company.created', { firstAdminId: user.id });
+      const details = { firstAdminId: user.id };
+      await this.audit.record(tx, actor, 'company.created', subject(companyId), details);
       return this.summary(tx, companyId);
     });
   }
@@ -94,7 +97,7 @@ export class PlatformCompaniesService {
           data: { revokedAt: this.clock.now() },
         });
         const action = status === 'suspended' ? 'company.suspended' : 'company.reactivated';
-        await this.audit(tx, actor, companyId, action);
+        await this.audit.record(tx, actor, action, subject(companyId));
       }
       return this.summary(tx, companyId);
     });
@@ -127,27 +130,10 @@ export class PlatformCompaniesService {
       ${rest}`;
     return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
   }
-
-  private async audit(
-    tx: Db,
-    actor: SystemActor,
-    companyId: string,
-    action: string,
-    details: Prisma.InputJsonObject = {},
-  ): Promise<void> {
-    await tx.auditEntry.create({
-      data: {
-        companyId,
-        actorId: actor.userId,
-        actorType: actor.type,
-        action,
-        targetType: 'company',
-        targetId: companyId,
-        details,
-      },
-    });
-  }
 }
+
+/** For the audit log. The company is what changed, and its admins may read about it. */
+const subject = (companyId: string) => ({ type: 'company', id: companyId, companyId });
 
 const taken = (code: string, path: string, message: string) =>
   AppError.conflict(code, message, [{ path, message }]);

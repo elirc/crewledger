@@ -189,9 +189,10 @@ describe('companies, for system administrators', () => {
       await client.post(`${url}/${id}/suspend`).expect(200);
       await client.post(`${url}/${id}/reactivate`).expect(200);
       const entries = await t.prisma.auditEntry.findMany({ orderBy: { id: 'asc' } });
-      expect(entries.map((entry) => entry.action)).toEqual([
-        'company.suspended',
-        'company.reactivated',
+      const about = { companyId: id, actorType: 'system', targetType: 'company', targetId: id };
+      expect(entries).toMatchObject([
+        { ...about, action: 'company.suspended' },
+        { ...about, action: 'company.reactivated' },
       ]);
     });
 

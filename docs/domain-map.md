@@ -45,6 +45,7 @@ make sure that a department is empty before it is archived, it **reads** `employ
 ```mermaid
 flowchart BT
   companies --> platform
+  companies --> audit
   identity --> companies
   identity --> org
   identity --> audit

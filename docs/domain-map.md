@@ -23,7 +23,11 @@ One folder per domain in `apps/api/src/modules`. Owners are listed in [team](tea
 Access checks, the outbox, logging and rate limiting are platform code, not a domain. To
 answer "whose manager is this?" and "which departments?", platform code **reads** four tables
 that it does not own: `manager_assignments`, `job_assignments`, `departments` and
-`hr_partner_departments`. It never writes them.
+`hr_partner_departments`. To know who holds a role and whether they still work here, it also
+reads `users`, `user_roles` and `employees`. It never writes any of them.
+
+`AccessService` answers for the person who is signed in. `DirectoryService` answers about
+others, such as who the managers above an employee are, and gives out IDs and names only.
 
 Companies has an exception that is meant to go away. Opening a company creates its first
 administrator, and suspending one ends its sessions, in the same transaction as the change to

@@ -5,6 +5,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { AccessService } from './access.service';
 import { ActorGuard } from './actor';
 import { Clock } from './clock';
+import { DirectoryService } from './directory.service';
 import { ENV, envProvider } from './env';
 import { EventRegistry, Outbox } from './events';
 import { PrismaService } from './prisma.service';
@@ -47,6 +48,7 @@ const REQUEST_ID = /^[\w-]{8,64}$/;
     envProvider,
     Clock,
     AccessService,
+    DirectoryService,
     SessionMiddleware,
     PrismaService,
     RedisService,
@@ -59,6 +61,7 @@ const REQUEST_ID = /^[\w-]{8,64}$/;
     ENV,
     Clock,
     AccessService,
+    DirectoryService,
     SessionMiddleware,
     PrismaService,
     RedisService,

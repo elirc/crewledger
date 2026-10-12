@@ -1,3 +1,4 @@
+import type { TimeZoneList } from '@crewledger/contracts';
 import type { AssignedRole, Company } from '@crewledger/db';
 import { startApp, type TestApp } from '../app';
 
@@ -115,6 +116,22 @@ describe('the company of whoever is signed in', () => {
     const res = await admin.patch(url).send({ name: 'New', currency: 'EUR' }).expect(422);
     expect(res.body.code).toBe('validation_failed');
     expect((await admin.get(url)).body).toMatchObject({ name: 'Harbour Tea', currency: 'USD' });
+  });
+
+  it('offers the time zones that it can have, and only to those who choose one', async () => {
+    const admin = await signIn('company_admin');
+    const { items } = (await admin.get(`${url}/time-zones`).expect(200)).body as TimeZoneList;
+    expect(items).toEqual(
+      expect.arrayContaining(['America/Chicago', 'Asia/Kolkata', 'Etc/UTC', 'Europe/Oslo']),
+    );
+    expect(items.filter((name) => /^(EST|UTC|GMT|Etc\/GMT.*)$/.test(name))).toEqual([]);
+    expect(items).toEqual([...items].sort());
+    // The first and the last stand for the rest: what is on the list can be chosen.
+    for (const timeZone of [items[0], items.at(-1)]) {
+      await admin.patch(url).send({ timeZone }).expect(200);
+    }
+    await (await signIn('hr_partner', 'payroll_admin')).get(`${url}/time-zones`).expect(403);
+    await t.http().get(`${url}/time-zones`).expect(401);
   });
 
   // Intl takes the second one because it ignores case. PostgreSQL lists only the exact name.

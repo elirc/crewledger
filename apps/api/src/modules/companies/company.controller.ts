@@ -2,6 +2,7 @@ import { Body, Controller, Get, Patch } from '@nestjs/common';
 import {
   updateCompanySchema,
   type CompanyDetails,
+  type TimeZoneList,
   type UpdateCompany,
 } from '@crewledger/contracts';
 import { Allow, CurrentUser, type UserActor } from '../../platform/actor';
@@ -17,6 +18,11 @@ export class CompanyController {
   @Get()
   read(@CurrentUser() actor: UserActor): Promise<CompanyDetails> {
     return this.companies.read(actor);
+  }
+
+  @Get('time-zones')
+  async timeZones(@CurrentUser() actor: UserActor): Promise<TimeZoneList> {
+    return { items: await this.companies.timeZones(actor) };
   }
 
   @Patch()

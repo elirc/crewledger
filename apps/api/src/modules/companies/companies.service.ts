@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { CompanyDetails, UpdateCompany } from '@crewledger/contracts';
+import { timeZoneSchema, type CompanyDetails, type UpdateCompany } from '@crewledger/contracts';
 import type { Db } from '@crewledger/db';
 import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
@@ -69,6 +69,14 @@ export class CompaniesService {
    */
   async lock(tx: Db, companyId: string): Promise<void> {
     await tx.$queryRaw`SELECT 1 FROM companies WHERE id = ${companyId}::uuid FOR NO KEY UPDATE`;
+  }
+
+  /** What `update` accepts, so that nobody can choose a time zone and then be refused. */
+  async timeZones(actor: UserActor): Promise<string[]> {
+    this.access.assertCompany(actor, 'company.update');
+    const known = await this.prisma.client.$queryRaw<{ name: string }[]>`
+      SELECT name FROM pg_timezone_names ORDER BY name COLLATE "C"`;
+    return known.map(({ name }) => name).filter((name) => timeZoneSchema.safeParse(name).success);
   }
 
   /**

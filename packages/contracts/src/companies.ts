@@ -41,6 +41,11 @@ export const updateCompanySchema = z
   .partial();
 export type UpdateCompany = z.infer<typeof updateCompanySchema>;
 
+/** Every name that a company can have. `Intl` in a browser leaves out valid ones. */
+export interface TimeZoneList {
+  items: string[];
+}
+
 /** What a system administrator sees: the company and how big it is, never who works there. */
 export const platformCompanySchema = z.object({
   id: idSchema,

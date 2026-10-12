@@ -41,13 +41,19 @@ export class AccessService {
     permission: Permission,
     departmentId: string | null,
   ): Promise<void> {
+    const covers = await this.departmentCheck(actor, permission);
+    if (!covers(departmentId)) throw AppError.forbidden();
+  }
+
+  /** The same question for many departments, with one query for all of them. */
+  async departmentCheck(
+    actor: UserActor,
+    permission: Permission,
+  ): Promise<(departmentId: string | null) => boolean> {
     const scopes = scopesFor(actor.roles, permission);
-    if (scopes.has('company')) return;
-    const covered =
-      scopes.has('dept') &&
-      departmentId !== null &&
-      (await this.assignedDepartments(actor)).includes(departmentId);
-    if (!covered) throw AppError.forbidden();
+    if (scopes.has('company')) return () => true;
+    const covered = new Set(scopes.has('dept') ? await this.assignedDepartments(actor) : []);
+    return (departmentId) => departmentId !== null && covered.has(departmentId);
   }
 
   /** True when the actor holds the permission for at least one person. */

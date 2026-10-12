@@ -19,6 +19,11 @@ export const departmentSchema = z.object({
 export type Department = z.infer<typeof departmentSchema>;
 
 export interface DepartmentNode extends Department {
+  /**
+   * The caller may rename it, and add to what is inside. Moving or archiving it changes its
+   * parent as well, so that takes the same for the parent, or for the whole company at the top.
+   */
+  canUpdate: boolean;
   children: DepartmentNode[];
 }
 export interface DepartmentTree {

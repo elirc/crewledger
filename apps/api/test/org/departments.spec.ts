@@ -53,6 +53,25 @@ describe('departments', () => {
     await t.http().get('/api/app/org/departments').expect(401);
   });
 
+  it('say which of them the caller may change', async () => {
+    const cold = await t.make.department(companyId, { parentId: warehouse.id });
+    const editable = async (client: typeof admin) => {
+      const res = await client.get('/api/app/org/departments').expect(200);
+      const flat = (nodes: DepartmentNode[]): DepartmentNode[] =>
+        nodes.flatMap((node) => [node, ...flat(node.children)]);
+      const all = flat(res.body.items as DepartmentNode[]);
+      expect(all).toHaveLength(4);
+      return all.filter((node) => node.canUpdate).map((node) => node.id);
+    };
+    const employee = await t.make.employee(companyId, { departmentId: ops.id });
+    const colleague = await t.as(await t.make.user(companyId, { employee }));
+    expect(await editable(colleague)).toEqual([]);
+    expect((await editable(await partnerOf(warehouse.id))).sort()).toEqual(
+      [warehouse.id, cold.id].sort(),
+    );
+    expect(await editable(admin)).toHaveLength(4);
+  });
+
   it('can only be changed by the people who look after them', async () => {
     const employee = await t.make.employee(companyId, { departmentId: ops.id });
     const colleague = await t.as(await t.make.user(companyId, { employee }));

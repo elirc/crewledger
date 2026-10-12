@@ -32,8 +32,9 @@ export class OrgService {
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: departmentFields,
     });
+    const covers = await this.access.departmentCheck(actor, 'org.update');
     const nodes = new Map<string, DepartmentNode>(
-      rows.map((row) => [row.id, { ...row, children: [] }]),
+      rows.map((row) => [row.id, { ...row, canUpdate: covers(row.id), children: [] }]),
     );
     const top: DepartmentNode[] = [];
     for (const node of nodes.values()) {

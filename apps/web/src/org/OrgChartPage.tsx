@@ -3,13 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../shared/api';
-import { Button, EmptyState, ErrorMessage, Loading } from '../shared/ui';
+import { Button, EmptyState, ErrorMessage, Loading, PageHeader } from '../shared/ui';
 
 export function OrgChartPage() {
   return (
     <>
-      <h1>Org chart</h1>
-      <p className="lead">Who reports to whom today.</p>
+      <PageHeader title="Org chart" lead="Who reports to whom today." />
       <Level />
     </>
   );

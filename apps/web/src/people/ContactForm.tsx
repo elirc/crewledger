@@ -1,9 +1,9 @@
 import type { ContactDetails, EmployeePrivate, EmployeeProfile } from '@crewledger/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, ApiError } from '../shared/api';
-import { Field } from '../shared/form';
-import { Button, ErrorMessage } from '../shared/ui';
+import { api } from '../shared/api';
+import { Field, Form, textOf } from '../shared/form';
+import { Button } from '../shared/ui';
 
 const contactFields = ['phone', 'personalEmail', 'address'] as const;
 
@@ -18,11 +18,6 @@ export function ContactForm({
 }) {
   // The profile may load again while the form is open, so keep what it was opened with.
   const [opened] = useState(details);
-  const [form, setForm] = useState({
-    phone: opened.phone ?? '',
-    personalEmail: opened.personalEmail ?? '',
-    address: opened.address ?? '',
-  });
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: (body: ContactDetails) =>
@@ -36,36 +31,28 @@ export function ContactForm({
     },
   });
 
-  const submit = () => {
+  const submit = (values: FormData) => {
     // Only what was changed here, so that we do not undo a change someone else just made.
     const changes: ContactDetails = {};
     for (const field of contactFields) {
-      const value = form[field].trim() || null;
+      const value = textOf(values, field).trim() || null;
       if (value !== opened[field]) changes[field] = value;
     }
     if (Object.keys(changes).length === 0) onDone();
     else save.mutate(changes);
   };
-  const errors = save.error instanceof ApiError ? save.error.fields : {};
-  const input = (field: (typeof contactFields)[number]) => ({
-    value: form[field],
-    error: errors[field],
-    onChange: (event: { target: { value: string } }) =>
-      setForm({ ...form, [field]: event.target.value }),
+  const input = (name: (typeof contactFields)[number]) => ({
+    name,
+    defaultValue: opened[name] ?? '',
+    // These may be someone else's details, so the browser must not fill in the reader's own.
+    autoComplete: 'off',
   });
 
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-    >
-      {save.isError && <ErrorMessage error={save.error} />}
-      <Field label="Phone" type="tel" autoComplete="off" {...input('phone')} />
-      <Field label="Personal email" type="email" autoComplete="off" {...input('personalEmail')} />
-      <Field label="Address" autoComplete="off" maxLength={300} {...input('address')} />
+    <Form error={save.error} onSubmit={submit}>
+      <Field label="Phone" type="tel" {...input('phone')} />
+      <Field label="Personal email" type="email" {...input('personalEmail')} />
+      <Field label="Address" maxLength={300} {...input('address')} />
       <div className="form-actions">
         <Button type="submit" busy={save.isPending}>
           Save
@@ -74,6 +61,6 @@ export function ContactForm({
           Cancel
         </Button>
       </div>
-    </form>
+    </Form>
   );
 }

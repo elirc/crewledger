@@ -1,13 +1,14 @@
 import type { EmployeeProfile } from '@crewledger/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError } from '../shared/api';
-import { lastDay } from '../shared/dates';
+import { formatDay, lastDay } from '../shared/dates';
 import { NotFound } from '../shared/errors';
-import { Button, ErrorMessage, Loading } from '../shared/ui';
+import { Fact } from '../shared/Fact';
+import { Button, ErrorMessage, Loading, PageHeader } from '../shared/ui';
 import { ContactForm } from './ContactForm';
-import { statusLabels } from './status';
+import { StatusBadge } from './status';
 
 export function ProfilePage() {
   const { id = '' } = useParams();
@@ -31,14 +32,14 @@ export function ProfilePage() {
       {profile.isError && (
         <ErrorMessage error={profile.error} retry={() => void profile.refetch()} />
       )}
-      <h1>
-        {person.firstName} {person.lastName}
-      </h1>
-      <p className="lead">
-        {[person.positionTitle, person.departmentName].filter(Boolean).join(', ')}
-      </p>
+      <PageHeader
+        title={`${person.firstName} ${person.lastName}`}
+        lead={[person.positionTitle, person.departmentName].filter(Boolean).join(', ')}
+      />
       <dl className="facts">
-        <Fact label="Status">{statusLabels[person.status]}</Fact>
+        <Fact label="Status">
+          <StatusBadge status={person.status} />
+        </Fact>
         <Fact label="Employee number">{person.number}</Fact>
         <Fact label="Work email">
           <a href={`mailto:${person.workEmail}`}>{person.workEmail}</a>
@@ -46,7 +47,7 @@ export function ProfilePage() {
         <Fact label="Manager">
           {person.manager && <Link to={`/people/${person.manager.id}`}>{person.manager.name}</Link>}
         </Fact>
-        <Fact label="First day">{person.startDate}</Fact>
+        <Fact label="First day">{formatDay(person.startDate)}</Fact>
       </dl>
       {person.private && <PrivatePart key={person.id} person={person} details={person.private} />}
     </>
@@ -70,9 +71,9 @@ function PrivatePart({
           : 'Colleagues and managers cannot see this.'}
       </p>
       <dl className="facts">
-        <Fact label="Date of birth">{details.birthDate}</Fact>
+        <Fact label="Date of birth">{details.birthDate && formatDay(details.birthDate)}</Fact>
         <Fact label="National ID">{details.nationalId}</Fact>
-        {details.endDate && <Fact label="Last day">{lastDay(details.endDate)}</Fact>}
+        {details.endDate && <Fact label="Last day">{formatDay(lastDay(details.endDate))}</Fact>}
         {!editing && (
           <>
             <Fact label="Phone">{details.phone}</Fact>
@@ -91,14 +92,5 @@ function PrivatePart({
         )
       )}
     </section>
-  );
-}
-
-function Fact({ label, children }: { label: string; children?: ReactNode }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{children || <span className="muted">Not set</span>}</dd>
-    </div>
   );
 }

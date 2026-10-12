@@ -1,64 +1,65 @@
-import type { DepartmentNode, DepartmentTree, EmployeePage } from '@crewledger/contracts';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import type { EmployeePage, EmployeeSummary } from '@crewledger/contracts';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { departmentsQuery, indented, outline } from '../org/departments';
 import { api } from '../shared/api';
-import { Field } from '../shared/form';
-import { Button, EmptyState, ErrorMessage, Loading } from '../shared/ui';
-import { statusLabels } from './status';
+import { DataTable, Pager, type Column } from '../shared/DataTable';
+import { useFilters } from '../shared/filters';
+import { Field, Form, SelectField, textOf } from '../shared/form';
+import { Button, EmptyState, ErrorMessage, Loading, PageHeader } from '../shared/ui';
+import { StatusBadge, statusLabels } from './status';
 
+/** An empty status is everyone, also people who left. */
 const noFilters = { q: '', departmentId: '', status: 'active' };
 
+const columns: Column<EmployeeSummary>[] = [
+  {
+    header: 'Name',
+    render: (person) => (
+      <Link to={`/people/${person.id}`}>
+        {person.firstName} {person.lastName}
+      </Link>
+    ),
+  },
+  { header: 'Position', render: (person) => person.positionTitle },
+  { header: 'Department', render: (person) => person.departmentName },
+  {
+    header: 'Work email',
+    render: (person) => <a href={`mailto:${person.workEmail}`}>{person.workEmail}</a>,
+  },
+  { header: 'Status', render: (person) => <StatusBadge status={person.status} /> },
+];
+
 export function DirectoryPage() {
-  const [filters, setFilters] = useState(noFilters);
-  const people = useInfiniteQuery({
-    queryKey: ['employees', filters],
-    queryFn: ({ pageParam, signal }) =>
-      api<EmployeePage>('/api/app/employees', { query: { ...filters, cursor: pageParam }, signal }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  const { filters, setFilters, cursor } = useFilters(noFilters);
+  const people = useQuery({
+    queryKey: ['employees', 'list', filters, cursor],
+    queryFn: ({ signal }) =>
+      api<EmployeePage>('/api/app/employees', { query: { ...filters, cursor }, signal }),
+    // The old list stays until the new one is there, so the page does not jump.
+    placeholderData: keepPreviousData,
   });
-  const items = people.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <>
-      <h1>People</h1>
+      <PageHeader title="People" />
       <Filters value={filters} onChange={setFilters} />
       {people.isPending && <Loading />}
       {people.isError && <ErrorMessage error={people.error} retry={() => void people.refetch()} />}
-      {people.isSuccess && items.length === 0 && (
+      {people.data?.items.length === 0 && (
         <EmptyState title="Nobody matches">
           <p>Try fewer filters, or part of a name.</p>
         </EmptyState>
       )}
-      {items.length > 0 && (
-        <ul className="people" aria-label="People">
-          {items.map((person) => (
-            <li key={person.id} className="people__row">
-              <div>
-                <Link to={`/people/${person.id}`}>
-                  {person.firstName} {person.lastName}
-                </Link>
-                <div className="muted">
-                  {[person.positionTitle, person.departmentName].filter(Boolean).join(', ')}
-                </div>
-              </div>
-              <div className="muted">
-                {person.status === 'active' ? person.workEmail : statusLabels[person.status]}
-              </div>
-            </li>
-          ))}
-        </ul>
+      {people.data && people.data.items.length > 0 && (
+        <DataTable
+          label="People"
+          columns={columns}
+          rows={people.data.items}
+          rowKey={(person) => person.id}
+        />
       )}
-      {people.hasNextPage && (
-        <Button
-          variant="secondary"
-          busy={people.isFetchingNextPage}
-          onClick={() => void people.fetchNextPage()}
-        >
-          Show more
-        </Button>
-      )}
+      <Pager label="Pages of people" nextCursor={people.data?.nextCursor ?? null} />
     </>
   );
 }
@@ -70,71 +71,57 @@ function Filters({
   value: typeof noFilters;
   onChange: (value: typeof noFilters) => void;
 }) {
-  const id = useId();
-  const [q, setQ] = useState(value.q);
-  const departments = useQuery({
-    queryKey: ['org', 'departments'],
-    queryFn: ({ signal }) => api<DepartmentTree>('/api/app/org/departments', { signal }),
-  });
+  const departments = useQuery(departmentsQuery);
+  // All of them, so that a name that someone typed is not lost when they choose a department.
+  const apply = (form: FormData) =>
+    onChange({
+      q: textOf(form, 'q').trim(),
+      departmentId: textOf(form, 'departmentId'),
+      status: textOf(form, 'status'),
+    });
   return (
-    <form
-      className="filters"
-      role="search"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onChange({ ...value, q });
-      }}
-    >
+    <Form className="filters" role="search" onSubmit={apply}>
       <Field
+        // Starts again when the address changes, for example after going back.
+        key={value.q}
         label="Name, number or email"
+        name="q"
         type="search"
         maxLength={100}
-        value={q}
-        onChange={(event) => setQ(event.target.value)}
+        defaultValue={value.q}
       />
-      <div className="field">
-        <label htmlFor={`${id}-department`}>Department</label>
-        <select
-          id={`${id}-department`}
-          value={value.departmentId}
-          onChange={(event) => onChange({ ...value, q, departmentId: event.target.value })}
-        >
-          <option value="">All departments</option>
-          {outline(departments.data?.items ?? []).map(({ id: departmentId, label }) => (
-            <option key={departmentId} value={departmentId}>
-              {label}
-            </option>
-          ))}
-        </select>
-        {departments.isError && (
-          <p className="field__error">
-            The departments did not load, so you cannot filter by them.
-          </p>
-        )}
-      </div>
-      <div className="field">
-        <label htmlFor={`${id}-status`}>Status</label>
-        <select
-          id={`${id}-status`}
-          value={value.status}
-          onChange={(event) => onChange({ ...value, q, status: event.target.value })}
-        >
-          <option value="">Everyone</option>
-          {Object.entries(statusLabels).map(([status, label]) => (
-            <option key={status} value={status}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </div>
+      <SelectField
+        label="Department"
+        name="departmentId"
+        value={value.departmentId}
+        onChange={(event) => apply(new FormData(event.target.form!))}
+        error={
+          departments.isError
+            ? 'The departments did not load, so you cannot filter by them.'
+            : undefined
+        }
+      >
+        <option value="">All departments</option>
+        {outline(departments.data?.items ?? []).map(({ department, depth }) => (
+          <option key={department.id} value={department.id}>
+            {indented(department.name, depth)}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        label="Status"
+        name="status"
+        value={value.status}
+        onChange={(event) => apply(new FormData(event.target.form!))}
+      >
+        <option value="">Everyone</option>
+        {Object.entries(statusLabels).map(([status, label]) => (
+          <option key={status} value={status}>
+            {label}
+          </option>
+        ))}
+      </SelectField>
       <Button type="submit">Search</Button>
-    </form>
+    </Form>
   );
-}
-
-function outline(nodes: DepartmentNode[], depth = 0): { id: string; label: string }[] {
-  return nodes.flatMap((node) => [
-    { id: node.id, label: `${'\u2003'.repeat(depth)}${node.name}` },
-    ...outline(node.children, depth + 1),
-  ]);
 }

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { comeBack, mockApi, renderRoute } from '../../test/render';
 
@@ -31,17 +31,27 @@ const privateDetails = {
 const departments = {
   items: [
     {
+      canUpdate: false,
       id: 'ops',
       parentId: null,
       code: 'OPS',
       name: 'Operations',
-      children: [{ id: 'ware', parentId: 'ops', code: 'WARE', name: 'Warehouse', children: [] }],
+      children: [
+        {
+          canUpdate: false,
+          id: 'ware',
+          parentId: 'ops',
+          code: 'WARE',
+          name: 'Warehouse',
+          children: [],
+        },
+      ],
     },
   ],
 };
 
 describe('people page', () => {
-  it('lists people and loads more when asked', async () => {
+  it('lists people, and has every page of the list at its own address', async () => {
     const calls = mockApi({
       'GET /api/app/org/departments': departments,
       'GET /api/app/employees': ({ query }: { query: URLSearchParams }) => ({
@@ -51,37 +61,58 @@ describe('people page', () => {
           : { items: [luis], nextCursor: 'luis' },
       }),
     });
-    renderRoute('/people');
-    const list = await screen.findByRole('list', { name: 'People' });
-    expect(within(list).getByRole('link', { name: 'Luis Amado' })).toHaveAttribute(
-      'href',
-      '/people/luis',
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Show more' }));
-    expect(await within(list).findByRole('link', { name: 'Petra Vance' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+    const { router } = renderRoute('/people');
+    const list = within(await screen.findByRole('table', { name: 'People' }));
+    expect(list.getByRole('link', { name: 'Luis Amado' })).toHaveAttribute('href', '/people/luis');
+    await userEvent.click(screen.getByRole('link', { name: 'Next page' }));
+    expect(await screen.findByRole('link', { name: 'Petra Vance' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Luis Amado' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Next page' })).not.toBeInTheDocument();
     expect(calls.at(-1)?.query.get('cursor')).toBe('luis');
+    expect(router.state.location.search).toBe('?cursor=luis');
+    expect(screen.getByRole('main')).toHaveFocus();
   });
 
-  it('sends the filters to the API', async () => {
+  it('sends the filters to the API, and keeps them in the address', async () => {
     const calls = mockApi({
       'GET /api/app/org/departments': departments,
       'GET /api/app/employees': { items: [], nextCursor: null },
     });
-    renderRoute('/people');
+    const { router } = renderRoute('/people?cursor=luis');
     expect(await screen.findByText('Nobody matches')).toBeInTheDocument();
     await screen.findByRole('option', { name: /Warehouse/ });
     await userEvent.selectOptions(screen.getByLabelText('Department'), 'ware');
+    expect(router.state.location.search).toBe('?departmentId=ware');
     await userEvent.selectOptions(screen.getByLabelText('Status'), 'left');
     await userEvent.type(screen.getByLabelText('Name, number or email'), 'petra');
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
-    await screen.findByText('Nobody matches');
-    const last = calls.filter((call) => call.path === '/api/app/employees').at(-1);
-    expect(Object.fromEntries(last!.query)).toEqual({
-      q: 'petra',
-      departmentId: 'ware',
-      status: 'left',
+    const wanted = { q: 'petra', departmentId: 'ware', status: 'left' };
+    await waitFor(() => {
+      const last = calls.filter((call) => call.path === '/api/app/employees').at(-1);
+      expect(Object.fromEntries(last!.query)).toEqual(wanted);
     });
+    const { search } = router.state.location;
+    expect(Object.fromEntries(new URLSearchParams(search))).toEqual(wanted);
+
+    await act(() => router.navigate(-1));
+    expect(await screen.findByLabelText('Name, number or email')).toHaveValue('');
+    expect(screen.getByLabelText('Status')).toHaveValue('left');
+  });
+
+  it('starts with the people who work here, and can show everyone', async () => {
+    const calls = mockApi({
+      'GET /api/app/org/departments': departments,
+      'GET /api/app/employees': { items: [petra], nextCursor: null },
+    });
+    renderRoute('/people');
+    await screen.findByRole('link', { name: 'Petra Vance' });
+    expect(calls.find((call) => call.path === '/api/app/employees')?.query.get('status')).toBe(
+      'active',
+    );
+    const status = screen.getByLabelText('Status');
+    await userEvent.selectOptions(status, 'Everyone');
+    await waitFor(() => expect(calls.at(-1)?.query.has('status')).toBe(false));
+    expect(status).toHaveFocus();
   });
 
   it('shows what went wrong', async () => {
@@ -212,7 +243,7 @@ describe('profile page', () => {
     });
     renderRoute('/people/petra');
     expect(await screen.findByText('Last day')).toBeInTheDocument();
-    expect(screen.getByText('2026-12-31')).toBeInTheDocument();
+    expect(screen.getByText('31 Dec 2026')).toBeInTheDocument();
   });
 
   it('says so when there is no such person', async () => {

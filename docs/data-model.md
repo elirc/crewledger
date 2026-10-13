@@ -87,6 +87,12 @@ This needs the `btree_gist` extension, which the first migration creates.
 | A backdated change | The rows it cuts through are superseded and inserted again with new edges |
 | Employment ends | The same as the first case, with nothing starting on the end date |
 
+Every change covers a range of days. Without an end it runs until the employment ends, and
+replaces what was planned for later. With an end, the days after it stay as they were. A copy
+is a new version, so it has its own `recorded_at`, the same moment as the `superseded_at` of
+the row it replaces. A change that would make no day different writes nothing. The one place
+that does all this is `changeHistory` in the `people` module.
+
 `superseded_at` is the only column that is ever updated, and only once. Nothing else is
 overwritten, so we can answer two different questions:
 

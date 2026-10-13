@@ -1,6 +1,7 @@
 import { applyDecorators, Injectable, SetMetadata } from '@nestjs/common';
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 import type { ApprovalSubjectType } from '@crewledger/contracts';
+import type { Day } from '@crewledger/dates';
 import type { Db } from '@crewledger/db';
 
 /**
@@ -11,6 +12,9 @@ import type { Db } from '@crewledger/db';
 export interface DomainEvents {
   'employee.hired': { employeeId: string };
   'employee.terminated': { employeeId: string };
+  /** The days that changed, which may be in the past. A null end means from then on. */
+  'job.changed': { employeeId: string; effectiveFrom: Day; effectiveTo: Day | null };
+  'compensation.changed': { employeeId: string; effectiveFrom: Day; effectiveTo: Day | null };
   /** It is this person's turn to decide. Sent again when a step goes to someone else. */
   'approval.requested': {
     requestId: string;

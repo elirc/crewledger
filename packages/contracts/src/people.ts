@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema, pageQuerySchema, type Page } from './common';
+import { idSchema, moneySchema, pageQuerySchema, type Page } from './common';
 
 /** Decided by the start and end date on the company's current day. */
 export const employmentStatusSchema = z.enum(['active', 'starting', 'left']);
@@ -65,3 +65,12 @@ export const contactDetailsSchema = z
   .partial()
   .refine((fields) => Object.keys(fields).length > 0, 'Send at least one field');
 export type ContactDetails = z.infer<typeof contactDetailsSchema>;
+
+export const compensationSchema = z.object({
+  payType: z.enum(['salaried', 'hourly']),
+  /** For a whole year when salaried, for one hour otherwise. */
+  rate: moneySchema,
+  overtimeEligible: z.boolean(),
+  reason: z.string(),
+});
+export type Compensation = z.infer<typeof compensationSchema>;

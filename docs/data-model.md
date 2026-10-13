@@ -153,7 +153,12 @@ otherwise be ten million rows.
 
 `approval_requests` points at its subject with `subject_type` and `subject_id`. That is not
 a foreign key, which we accept so that a new kind of request needs no schema change. The
-owning module validates the subject.
+owning module validates the subject. A subject has one waiting request at a time, and a
+partial unique index enforces it.
+
+An `approval_steps` row gets its assignee when its turn comes, not when the request starts,
+because people change jobs in between. `approval_policies.steps` is `jsonb`: the steps are
+always read together, and requests that are under way keep the rows they started with.
 
 ## Indexes we rely on
 
@@ -162,7 +167,7 @@ owning module validates the subject.
 | Current job, pay or manager on a day | `(employee_id, effective_from desc) where superseded_at is null` |
 | Direct reports on a day | `manager_assignments (company_id, manager_id, effective_from)` |
 | A person's payslips | `payslips (company_id, employee_id, period_start desc)` |
-| Steps waiting for me | `approval_steps (assignee_id) where decided_at is null` |
+| Steps waiting for me | `approval_steps (assignee_id, id) where status = 'waiting'` |
 | Unsent events | `outbox_events (id) where published_at is null` |
 
 ## Expected size

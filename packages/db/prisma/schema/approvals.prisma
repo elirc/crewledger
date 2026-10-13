@@ -1,0 +1,95 @@
+enum ApprovalStepKind {
+  line_manager
+  managers_manager
+  hr_partner
+  payroll_admin
+  company_admin
+
+  @@map("approval_step_kind")
+}
+
+enum ApprovalRequestStatus {
+  waiting
+  approved
+  rejected
+  cancelled
+
+  @@map("approval_request_status")
+}
+
+enum ApprovalStepStatus {
+  /// Its turn has not come yet, so nobody is assigned.
+  upcoming
+  waiting
+  approved
+  rejected
+  /// The request ended before anyone decided it.
+  skipped
+
+  @@map("approval_step_status")
+}
+
+/// Who approves one kind of request in a company. Without an active row, the default chain in
+/// the approvals module applies.
+model ApprovalPolicy {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  subjectType String   @map("subject_type")
+  /// In order. The shape is approvalPolicyStepSchema in packages/contracts.
+  steps       Json
+  active      Boolean
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, subjectType])
+  @@map("approval_policies")
+}
+
+/// One trip through a chain. The subject belongs to another module, which checks that it exists.
+model ApprovalRequest {
+  id              String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId       String                @map("company_id") @db.Uuid
+  subjectType     String                @map("subject_type")
+  subjectId       String                @map("subject_id") @db.Uuid
+  /// Who it is about. Null when it is not about one person, such as a payroll run.
+  aboutEmployeeId String?               @map("about_employee_id") @db.Uuid
+  requestedBy     String                @map("requested_by") @db.Uuid
+  /// Never holds an amount, see docs/permissions.md.
+  summary         String
+  /// Where the web app shows the details, as a path.
+  link            String
+  status          ApprovalRequestStatus @default(waiting)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt     DateTime?             @map("completed_at") @db.Timestamptz(3)
+
+  requester User           @relation(fields: [companyId, requestedBy], references: [companyId, id])
+  about     Employee?      @relation(fields: [companyId, aboutEmployeeId], references: [companyId, id], onDelete: Restrict)
+  steps     ApprovalStep[]
+
+  @@unique([companyId, id])
+  @@index([companyId, requestedBy, id])
+  @@index([companyId, subjectType, subjectId])
+  @@map("approval_requests")
+}
+
+model ApprovalStep {
+  id          String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId   String             @map("company_id") @db.Uuid
+  requestId   String             @map("request_id") @db.Uuid
+  position    Int                @db.SmallInt
+  kind        ApprovalStepKind
+  status      ApprovalStepStatus @default(upcoming)
+  /// Chosen when the step becomes active, because people change jobs while a request waits.
+  assigneeId  String?            @map("assignee_id") @db.Uuid
+  activatedAt DateTime?          @map("activated_at") @db.Timestamptz(3)
+  decidedAt   DateTime?          @map("decided_at") @db.Timestamptz(3)
+  comment     String?
+
+  request  ApprovalRequest @relation(fields: [companyId, requestId], references: [companyId, id])
+  assignee User?           @relation(fields: [companyId, assigneeId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([requestId, position])
+  @@index([companyId, assigneeId, id])
+  @@map("approval_steps")
+}

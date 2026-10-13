@@ -52,12 +52,16 @@ export function useMe(): Me {
 }
 
 /**
- * True when someone holds a permission for at least one record in their company. Use it to
- * decide what to show. The API decides again, for the record that is really asked for.
+ * True when someone holds a permission for at least one record in their company, or in the
+ * `scope` that you ask for. Use it to decide what to show. The API decides again, for the
+ * record that is really asked for.
  *
  * System administrators hold a few for every company, but have none of their own. Pages that
  * are about "my company" do not work for them, so for them this is false.
  */
-export function can(me: Me, permission: string): boolean {
-  return me.company !== null && (me.permissions[permission] ?? []).length > 0;
+export function can(me: Me, permission: string, scope?: Scope): boolean {
+  const scopes = me.permissions[permission] ?? [];
+  return me.company !== null && (scope ? scopes.includes(scope) : scopes.length > 0);
 }
+
+type Scope = Me['permissions'][string][number];

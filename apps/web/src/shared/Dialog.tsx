@@ -23,8 +23,15 @@ export function Dialog({
     const element = dialog.current!;
     element.showModal();
     element.querySelector<HTMLElement>('[data-autofocus]')?.focus();
-    // While it is still in the page, or the browser does not put the focus back.
-    return () => element.close();
+    return () => {
+      // While it is still in the page, or the browser does not put the focus back.
+      element.close();
+      // The button that opened it can be gone, for example with the row that was archived.
+      const focused = document.activeElement;
+      if (focused === document.body || element.contains(focused)) {
+        document.getElementById('main')?.focus({ preventScroll: true });
+      }
+    };
   }, []);
   return (
     <dialog

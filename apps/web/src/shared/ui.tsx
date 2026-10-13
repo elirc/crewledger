@@ -9,7 +9,8 @@ export function Button({
   children,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'danger';
+  /** `quiet` is for several small actions next to each other, such as in a table. */
+  variant?: 'primary' | 'secondary' | 'danger' | 'quiet';
   busy?: boolean;
 }) {
   return (

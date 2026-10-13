@@ -111,7 +111,7 @@ export function SelectField({
 }
 
 /** Ties a hint and an error to the control they are about. */
-function useField({ name, hint, error }: Omit<FieldProps, 'label'> & { name?: string }) {
+export function useField({ name, hint, error }: Omit<FieldProps, 'label'> & { name?: string }) {
   const id = useId();
   const fromForm = useContext(FieldErrors);
   const message = error ?? (name === undefined ? undefined : fromForm[name]);

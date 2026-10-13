@@ -9,6 +9,15 @@ export function Layout() {
   const me = useMe();
   const menu = useDisclosure();
   const main = useFocusOnNewPage();
+  const pages = navigationFor(me);
+  const settings = pages.filter((page) => page.section === 'Settings');
+  const link = ({ to, label }: { to: string; label: string }) => (
+    <li key={to}>
+      <NavLink to={to} end={to === '/'}>
+        {label}
+      </NavLink>
+    </li>
+  );
 
   return (
     <>
@@ -35,17 +44,16 @@ export function Layout() {
           {...menu.panel}
         >
           <ul>
-            <li>
-              <NavLink to="/" end>
-                Home
-              </NavLink>
-            </li>
-            {navigationFor(me).map((item) => (
-              <li key={item.to}>
-                <NavLink to={item.to}>{item.label}</NavLink>
-              </li>
-            ))}
+            {[{ to: '/', label: 'Home' }, ...pages.filter((page) => !page.section)].map(link)}
           </ul>
+          {settings.length > 0 && (
+            <>
+              <p className="site-nav__heading" id="settings-heading">
+                Settings
+              </p>
+              <ul aria-labelledby="settings-heading">{settings.map(link)}</ul>
+            </>
+          )}
         </nav>
         <div className="site-page">
           <main id="main" ref={main} tabIndex={-1}>
@@ -68,14 +76,19 @@ export function Layout() {
  */
 function useFocusOnNewPage() {
   const { pathname, search } = useLocation();
-  const page = JSON.stringify([pathname, new URLSearchParams(search).get('cursor')]);
-  const shown = useRef(page);
+  const cursor = new URLSearchParams(search).get('cursor');
+  const shown = useRef({ pathname, cursor });
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (shown.current === page) return;
-    shown.current = page;
+    const before = shown.current;
+    shown.current = { pathname, cursor };
+    if (before.pathname === pathname) {
+      if (before.cursor === cursor) return;
+      // A new filter goes back to the first page. Whoever is choosing it is not done yet.
+      if (main.current?.querySelector('form')?.contains(document.activeElement)) return;
+    }
     // ScrollRestoration decides about scrolling, for example after going back.
     main.current?.focus({ preventScroll: true });
-  }, [page]);
+  }, [pathname, cursor]);
   return main;
 }

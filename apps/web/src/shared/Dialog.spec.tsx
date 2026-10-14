@@ -44,4 +44,19 @@ describe('a dialog', () => {
     fireEvent(dialog, new Event('close'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('stays open while something is being saved, however hard someone tries', () => {
+    const onClose = jest.fn();
+    render(
+      <Dialog title="Archive" busy onClose={onClose}>
+        <p>Text</p>
+      </Dialog>,
+    );
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog');
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    dialog.close();
+    fireEvent(dialog, new Event('close'));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialog.open).toBe(true);
+  });
 });

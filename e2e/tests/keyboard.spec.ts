@@ -19,6 +19,19 @@ test('a dialog keeps the focus, and gives it back', async ({ page }) => {
   await expect(add).toBeFocused();
 });
 
+test('a change that is refused leaves the focus where it was', async ({ page }) => {
+  await page.goto('/settings/departments/positions');
+  await signIn(page, accounts.companyAdmin);
+  await page.getByRole('button', { name: 'Add a position' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill('Another picker');
+  await dialog.getByLabel('Code').fill('P004');
+  const add = dialog.getByRole('button', { name: 'Add' });
+  await add.click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(add).toBeFocused();
+});
+
 test('the focus is not lost when the button that had it is gone', async ({ page }) => {
   await page.goto('/settings/departments/positions');
   await signIn(page, accounts.companyAdmin);

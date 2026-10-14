@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 /**
  * Asks for something before the page behind it can be used again. Render it to open it, and
@@ -26,16 +26,18 @@ export function Dialog({
     const element = dialog.current!;
     element.showModal();
     element.querySelector<HTMLElement>('[data-autofocus]')?.focus();
-    return () => {
-      // While it is still in the page, or the browser does not put the focus back.
-      element.close();
-      // The button that opened it can be gone, for example with the row that was archived.
-      const focused = document.activeElement;
-      if (focused === document.body || element.contains(focused)) {
-        document.getElementById('main')?.focus({ preventScroll: true });
-      }
-    };
+    // While it is still in the page, or the browser does not put the focus back.
+    return () => element.close();
   }, []);
+  useEffect(
+    () => () => {
+      // The button that opened it can be gone, for example with the row that was archived. This
+      // is not done above, because React moves the focus once more when it has changed the page.
+      if (document.activeElement !== document.body) return;
+      document.getElementById('main')?.focus({ preventScroll: true });
+    },
+    [],
+  );
   return (
     <dialog
       ref={dialog}

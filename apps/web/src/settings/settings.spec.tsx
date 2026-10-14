@@ -414,7 +414,7 @@ describe('the company', () => {
     await userEvent.click(save);
     await userEvent.selectOptions(screen.getByLabelText('Weeks start on'), 'Sunday');
     finish();
-    await waitFor(() => expect(save).toBeEnabled());
+    await waitFor(() => expect(save).not.toHaveAttribute('aria-busy'));
     expect(screen.queryByText('Saved')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Weeks start on')).toHaveValue('7');
     await userEvent.click(save);

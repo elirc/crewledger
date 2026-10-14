@@ -9,10 +9,13 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
  */
 export function Dialog({
   title,
+  busy = false,
   onClose,
   children,
 }: {
   title: string;
+  /** Escape does nothing while something is being saved. It would not stop it. */
+  busy?: boolean;
   /** Escape was pressed. Clicking beside it does nothing, so nobody loses what they typed. */
   onClose: () => void;
   children: ReactNode;
@@ -42,11 +45,14 @@ export function Dialog({
         // A file input inside it sends this event too.
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
-        onClose();
+        if (!busy) onClose();
       }}
       // The browser may close it without asking when Escape is pressed again.
       onClose={(event) => {
-        if (event.target === event.currentTarget && !event.currentTarget.open) onClose();
+        const { target, currentTarget } = event;
+        if (target !== currentTarget || currentTarget.open) return;
+        if (busy) currentTarget.showModal();
+        else onClose();
       }}
     >
       <h2 id={id}>{title}</h2>

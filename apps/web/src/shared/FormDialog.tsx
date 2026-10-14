@@ -6,7 +6,8 @@ import { Button } from './ui';
 
 /**
  * One change in a dialog. It closes when the change is saved, and stays open with the message
- * when the API refuses it.
+ * when the API refuses it. Nobody can cancel while it is being saved, because that would only
+ * look as if it stopped the change.
  */
 export function FormDialog({
   title,
@@ -29,16 +30,25 @@ export function FormDialog({
   onClose: () => void;
   children?: ReactNode;
 }) {
-  const change = useMutation({ mutationFn: save, onSuccess: onClose });
+  const change = useMutation({ mutationFn: save });
   return (
-    <Dialog title={title} onClose={onClose}>
-      <Form error={change.error} onSubmit={(values) => change.mutate(values)}>
+    <Dialog title={title} busy={change.isPending} onClose={onClose}>
+      {/* As an option of `mutate`, it does not run any more when someone has left the page. */}
+      <Form
+        error={change.error}
+        onSubmit={(values) => change.mutate(values, { onSuccess: onClose })}
+      >
         {children}
         <div className="form-actions">
           <Button type="submit" variant={danger ? 'danger' : 'primary'} busy={change.isPending}>
             {action}
           </Button>
-          <Button variant="secondary" onClick={onClose} data-autofocus={danger || undefined}>
+          <Button
+            variant="secondary"
+            disabled={change.isPending}
+            onClick={onClose}
+            data-autofocus={danger || undefined}
+          >
             Cancel
           </Button>
         </div>

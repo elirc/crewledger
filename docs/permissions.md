@@ -31,6 +31,11 @@ A cell says **whose** records the role may act on.
 - `employee.read_private` covers the birth date, the national ID, the end date and the contact
   details: phone, personal email and address. Colleagues see that someone has left, but not
   that they are going to. Reports and exports follow the same rule.
+- Colleagues can look up someone's job and manager on any day up to today. What is planned,
+  including that one of them is going to end, needs `employee.read_private`, also for pay. The
+  person can see it too, so talk to them before you enter it.
+- To change a job, an HR partner has to look after the department someone is in and the one
+  they are going to.
 - `employee.read_national_id` shows the whole number. Someone who has only
   `employee.read_private` sees the last four characters.
 - `contact_details.update` is for people's own contact details. HR changes them with
@@ -121,11 +126,14 @@ A company admin sees nobody's pay, and also manages things that could open it. S
 
 - **Roles.** Nobody can change their own roles. Every grant of `hr_partner` or
   `payroll_admin` is audited, and the company's payroll admins are notified.
-- **Reporting lines.** Nobody can put a person into their own reporting line. Someone else
-  with the permission has to do it.
+- **Reporting lines.** Nobody can put a person into their own reporting line, unless that
+  person is in it already. Someone else with the permission has to do it.
 - **Departments.** Nobody can move a department into the ones they look after as an HR
   partner, unless they look after that department already. Nobody can change which departments
   they are assigned to. Both hold for a company admin too. Someone else has to do it.
+- **Jobs.** The same goes for moving one person into those departments. For this rule and the
+  one about reporting lines, every day of the change counts, also a day in the past or one for
+  which something else is planned.
 - **API keys.** No scope of the public API returns a named person's pay.
 - **Documents.** A document marked as being about pay, such as a contract, also needs
   `compensation.read`.

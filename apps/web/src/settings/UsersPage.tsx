@@ -6,7 +6,7 @@ import { api, ApiError } from '../shared/api';
 import { CheckboxGroup } from '../shared/CheckboxGroup';
 import { DataTable, Pager, type Column } from '../shared/DataTable';
 import { useFilters } from '../shared/filters';
-import { Field, Form, textOf } from '../shared/form';
+import { Form, SearchField, textOf } from '../shared/form';
 import { FormDialog } from '../shared/FormDialog';
 import { can, useMe } from '../shared/me';
 import { Badge, Button, EmptyState, ErrorMessage, Loading, PageHeader } from '../shared/ui';
@@ -49,9 +49,10 @@ export function UsersPage() {
   });
   const [editing, setEditing] = useState<Editing | null>(null);
   const reload = async (id: string) => {
-    const { data } = await users.refetch();
+    const { data, isSuccess } = await users.refetch();
     const user = data?.items.find((item) => item.id === id);
-    setEditing(user ? { user, changedMeanwhile: true } : null);
+    // Without the new roles, the dialog stays as it is and shows what the API said.
+    if (isSuccess && user) setEditing({ user, changedMeanwhile: true });
   };
 
   const columns: Column<CompanyUser>[] = [
@@ -99,14 +100,7 @@ export function UsersPage() {
         role="search"
         onSubmit={(form) => setFilters({ search: textOf(form, 'search').trim() })}
       >
-        <Field
-          key={filters.search}
-          label="Name or email"
-          name="search"
-          type="search"
-          maxLength={100}
-          defaultValue={filters.search}
-        />
+        <SearchField label="Name or email" name="search" value={filters.search} />
         <Button type="submit">Search</Button>
       </Form>
       {users.isPending && <Loading />}
@@ -173,7 +167,11 @@ function RolesDialog({
   // else would take it away.
   const archived = user.hrDepartmentIds
     .filter((id) => !known.some(({ value }) => value === id))
-    .map((value) => ({ value, label: 'An archived department' }));
+    .map((value) => ({
+      value,
+      label: 'An archived department',
+      hint: 'Once you take it away, nobody can give it back.',
+    }));
 
   return (
     <FormDialog title={`Roles of ${user.displayName}`} action="Save" save={save} onClose={onClose}>
@@ -190,6 +188,13 @@ function RolesDialog({
         defaultValue={user.roles}
         onChange={(role, checked) => role === 'hr_partner' && setIsPartner(checked)}
       />
+      {!isPartner && departments.data && archived.length > 0 && (
+        <p className="notice">
+          This also takes away{' '}
+          {archived.length === 1 ? 'an archived department' : 'archived departments'} for good.
+          Nobody can give that back.
+        </p>
+      )}
       {isPartner && departments.isPending && <Loading label="Loading the departments" />}
       {isPartner && departments.isError && (
         <ErrorMessage error={departments.error} retry={() => void departments.refetch()} />

@@ -16,6 +16,7 @@ packages/db/src/generated/
 # Playwright
 test-results/
 playwright-report/
+e2e/screenshots/
 
 # Seed output and database dumps
 *.dump

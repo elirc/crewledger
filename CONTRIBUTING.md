@@ -32,10 +32,15 @@ To run everything in containers instead: `docker compose up --build`.
 | --- | --- |
 | `pnpm test` | Unit and web tests. Needs nothing running |
 | `pnpm test:integration` | API tests against real PostgreSQL and Redis. Creates its own databases |
+| `pnpm test:e2e` | Playwright in Chromium against `docker compose up -d --build`. Run `pnpm --filter @crewledger/e2e exec playwright install chromium` once before |
 | `pnpm lint`, `pnpm typecheck`, `pnpm format` | What CI checks |
 | `pnpm db:migrate --name add_thing` | Creates a migration after a schema change |
 
 Integration tests for one file: `pnpm test:integration access`.
+
+The `compose` job of every pull request keeps pictures of all pages for a week, at 1280 and 360
+pixels, as `screenshots`. Look at them when you change something people see, and add your new
+page to `e2e/tests/pages.spec.ts`.
 
 ## Branches and commits
 

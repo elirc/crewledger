@@ -9,7 +9,15 @@ import { useFilters } from '../shared/filters';
 import { Form, SearchField, textOf } from '../shared/form';
 import { FormDialog } from '../shared/FormDialog';
 import { can, useMe } from '../shared/me';
-import { Badge, Button, EmptyState, ErrorMessage, Loading, PageHeader } from '../shared/ui';
+import {
+  Badge,
+  Button,
+  EmailAddress,
+  EmptyState,
+  ErrorMessage,
+  Loading,
+  PageHeader,
+} from '../shared/ui';
 
 type AssignedRole = CompanyUser['roles'][number];
 
@@ -57,22 +65,24 @@ export function UsersPage() {
 
   const columns: Column<CompanyUser>[] = [
     { header: 'Name', render: (user) => user.displayName },
-    { header: 'Email', render: (user) => user.email },
+    { header: 'Email', render: (user) => <EmailAddress>{user.email}</EmailAddress> },
     {
       header: 'Extra roles',
-      render: (user) => (
-        <span className="badges">
-          {user.roles.map((role) => (
-            <Badge key={role}>{roleLabels[role]}</Badge>
-          ))}
-          {user.disabled && <Badge tone="bad">Account closed</Badge>}
-        </span>
-      ),
+      render: (user) =>
+        (user.roles.length > 0 || user.disabled) && (
+          <span className="badges">
+            {user.roles.map((role) => (
+              <Badge key={role}>{roleLabels[role]}</Badge>
+            ))}
+            {user.disabled && <Badge tone="bad">Account closed</Badge>}
+          </span>
+        ),
     },
   ];
   if (can(me, 'user.assign_role')) {
     columns.push({
       header: 'Change',
+      isAction: true,
       render: (user) =>
         // Nobody changes their own roles, whoever they are. See docs/permissions.md.
         user.id === me.user.id ? (

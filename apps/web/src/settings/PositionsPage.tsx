@@ -28,6 +28,7 @@ export function PositionsPage() {
   if (canChange) {
     columns.push({
       header: 'Change',
+      isAction: true,
       render: (position) => (
         <div className="actions">
           <Button

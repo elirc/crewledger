@@ -111,11 +111,11 @@ function Details({ company }: { company: CompanyDetails }) {
           </p>
         </div>
       </Form>
+      <p className="muted">The currency and the short name cannot be changed.</p>
       <dl className="facts">
         <Fact label="Currency">{company.currency}</Fact>
         <Fact label="Short name in links">{company.slug}</Fact>
       </dl>
-      <p className="muted">These two cannot be changed.</p>
     </section>
   );
 }

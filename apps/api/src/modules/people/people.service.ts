@@ -16,6 +16,7 @@ import { describingDay, employedOn } from '../../platform/history';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { OrgService } from '../org';
+import type { JobFact } from './dated-change';
 
 interface Placement {
   employeeId: string;
@@ -127,6 +128,22 @@ export class PeopleService {
       data: { phone, personalEmail, address },
     });
     return this.profile(actor, id);
+  }
+
+  /** Someone's job on a day, or null when they were not employed. Does not check who is asking. */
+  async jobOn(companyId: string, employeeId: string, day: Day): Promise<JobFact | null> {
+    return this.prisma.client.jobAssignment.findFirst({
+      where: {
+        companyId,
+        employeeId,
+        supersededAt: null,
+        effectiveFrom: { lte: toDate(day) },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(day) } }],
+        employee: employedOn(day),
+      },
+      orderBy: { effectiveFrom: 'asc' },
+      select: { departmentId: true, positionId: true, employmentType: true, weeklyMinutes: true },
+    });
   }
 
   /** The rows after the last one of the previous page, in the order of the list. */

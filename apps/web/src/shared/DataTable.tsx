@@ -6,6 +6,8 @@ export interface Column<Row> {
   render: (row: Row) => ReactNode;
   /** For numbers and amounts, so that their digits line up. */
   align?: 'end';
+  /** For buttons. They say what they do, so a narrow screen leaves out the header. */
+  isAction?: boolean;
 }
 
 /**
@@ -49,7 +51,7 @@ export function DataTable<Row>({
                 key={column.header}
                 role="cell"
                 className={className(column)}
-                data-label={column.header}
+                data-label={column.isAction ? undefined : column.header}
               >
                 {column.render(row)}
               </td>

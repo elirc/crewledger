@@ -6,7 +6,7 @@ import { api } from '../shared/api';
 import { DataTable, Pager, type Column } from '../shared/DataTable';
 import { useFilters } from '../shared/filters';
 import { Form, SearchField, SelectField, textOf } from '../shared/form';
-import { Button, EmptyState, ErrorMessage, Loading, PageHeader } from '../shared/ui';
+import { Button, EmailAddress, EmptyState, ErrorMessage, Loading, PageHeader } from '../shared/ui';
 import { StatusBadge, statusLabels } from './status';
 
 /** An empty status is everyone, also people who left. */
@@ -25,7 +25,11 @@ const columns: Column<EmployeeSummary>[] = [
   { header: 'Department', render: (person) => person.departmentName },
   {
     header: 'Work email',
-    render: (person) => <a href={`mailto:${person.workEmail}`}>{person.workEmail}</a>,
+    render: (person) => (
+      <a href={`mailto:${person.workEmail}`}>
+        <EmailAddress>{person.workEmail}</EmailAddress>
+      </a>
+    ),
   },
   { header: 'Status', render: (person) => <StatusBadge status={person.status} /> },
 ];

@@ -576,6 +576,10 @@ main:focus {
   gap: 0.75rem;
 }
 
+.section form {
+  margin-bottom: 1.5rem;
+}
+
 .form-actions .saved {
   align-self: center;
   margin: 0;
@@ -614,19 +618,30 @@ main:focus {
 }
 
 .filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0 1rem;
-  align-items: end;
+  align-items: flex-end;
   margin-bottom: 0.5rem;
 }
 
 .filters .field {
-  max-width: none;
+  flex: 1 1 12rem;
+  max-width: 24rem;
 }
 
 .filters .button {
   margin-bottom: var(--space);
+}
+
+@media (max-width: 40rem) {
+  .filters .field {
+    max-width: none;
+  }
+
+  .filters .button {
+    flex: 1 1 100%;
+  }
 }
 
 .dialog {
@@ -636,6 +651,14 @@ main:focus {
   border-radius: 12px;
   color: inherit;
   box-shadow: 0 16px 48px rgb(31 36 48 / 25%);
+}
+
+.dialog h2 {
+  margin-bottom: 1rem;
+}
+
+.dialog details {
+  margin-bottom: var(--space);
 }
 
 .dialog::backdrop {
@@ -759,6 +782,9 @@ html:has(dialog[open]) {
   .table tbody td {
     position: relative;
     margin-top: 0.25rem;
+  }
+
+  .table tbody td[data-label] {
     padding-left: 7.5rem;
   }
 
@@ -766,7 +792,7 @@ html:has(dialog[open]) {
     display: none;
   }
 
-  .table tbody td::before {
+  .table tbody td[data-label]::before {
     content: attr(data-label);
     position: absolute;
     left: 0;
@@ -814,7 +840,7 @@ html:has(dialog[open]) {
 
 .facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
   gap: 1rem;
   margin-block: 1rem 2rem;
 }

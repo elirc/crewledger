@@ -33,6 +33,18 @@ export function Button({
   );
 }
 
+/** An email address that breaks after the @ when it is too long, and not inside a word. */
+export function EmailAddress({ children }: { children: string }) {
+  const at = children.indexOf('@') + 1;
+  return (
+    <>
+      {children.slice(0, at)}
+      <wbr />
+      {children.slice(at)}
+    </>
+  );
+}
+
 /** The heading of a page, and its name in the browser's tab and history. */
 export function PageHeader({
   title,

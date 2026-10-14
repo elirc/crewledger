@@ -6,7 +6,7 @@ import { api, ApiError } from '../shared/api';
 import { formatDay, lastDay } from '../shared/dates';
 import { NotFound } from '../shared/errors';
 import { Fact } from '../shared/Fact';
-import { Button, ErrorMessage, Loading, PageHeader } from '../shared/ui';
+import { Button, EmailAddress, ErrorMessage, Loading, PageHeader } from '../shared/ui';
 import { ContactForm } from './ContactForm';
 import { StatusBadge } from './status';
 
@@ -42,7 +42,9 @@ export function ProfilePage() {
         </Fact>
         <Fact label="Employee number">{person.number}</Fact>
         <Fact label="Work email">
-          <a href={`mailto:${person.workEmail}`}>{person.workEmail}</a>
+          <a href={`mailto:${person.workEmail}`}>
+            <EmailAddress>{person.workEmail}</EmailAddress>
+          </a>
         </Fact>
         <Fact label="Manager">
           {person.manager && <Link to={`/people/${person.manager.id}`}>{person.manager.name}</Link>}
@@ -77,7 +79,9 @@ function PrivatePart({
         {!editing && (
           <>
             <Fact label="Phone">{details.phone}</Fact>
-            <Fact label="Personal email">{details.personalEmail}</Fact>
+            <Fact label="Personal email">
+              {details.personalEmail && <EmailAddress>{details.personalEmail}</EmailAddress>}
+            </Fact>
             <Fact label="Address">{details.address}</Fact>
           </>
         )}

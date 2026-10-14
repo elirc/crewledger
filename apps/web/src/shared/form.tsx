@@ -92,6 +92,29 @@ export function Field({
   );
 }
 
+/**
+ * A text to search for, which is kept in the address. It is the same input all the time, so
+ * whoever presses Enter in it stays in it.
+ */
+export function SearchField({ value, ...rest }: { label: string; name: string; value: string }) {
+  const [text, setText] = useState(value);
+  const [applied, setApplied] = useState(value);
+  // The address has changed, for example after going back.
+  if (applied !== value) {
+    setApplied(value);
+    setText(value);
+  }
+  return (
+    <Field
+      {...rest}
+      type="search"
+      maxLength={100}
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+    />
+  );
+}
+
 /** Pass the `<option>`s as children. */
 export function SelectField({
   label,

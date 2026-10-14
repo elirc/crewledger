@@ -5,7 +5,7 @@ import { departmentsQuery, indented, outline } from '../org/departments';
 import { api } from '../shared/api';
 import { DataTable, Pager, type Column } from '../shared/DataTable';
 import { useFilters } from '../shared/filters';
-import { Field, Form, SelectField, textOf } from '../shared/form';
+import { Form, SearchField, SelectField, textOf } from '../shared/form';
 import { Button, EmptyState, ErrorMessage, Loading, PageHeader } from '../shared/ui';
 import { StatusBadge, statusLabels } from './status';
 
@@ -72,6 +72,10 @@ function Filters({
   onChange: (value: typeof noFilters) => void;
 }) {
   const departments = useQuery(departmentsQuery);
+  const options = outline(departments.data?.items ?? []);
+  // It may have been archived after someone shared the link. Without an option of its own the
+  // field would say "All departments", and the next search would drop the filter.
+  const isListed = options.some(({ department }) => department.id === value.departmentId);
   // All of them, so that a name that someone typed is not lost when they choose a department.
   const apply = (form: FormData) =>
     onChange({
@@ -81,15 +85,7 @@ function Filters({
     });
   return (
     <Form className="filters" role="search" onSubmit={apply}>
-      <Field
-        // Starts again when the address changes, for example after going back.
-        key={value.q}
-        label="Name, number or email"
-        name="q"
-        type="search"
-        maxLength={100}
-        defaultValue={value.q}
-      />
+      <SearchField label="Name, number or email" name="q" value={value.q} />
       <SelectField
         label="Department"
         name="departmentId"
@@ -102,7 +98,12 @@ function Filters({
         }
       >
         <option value="">All departments</option>
-        {outline(departments.data?.items ?? []).map(({ department, depth }) => (
+        {value.departmentId && !isListed && (
+          <option value={value.departmentId}>
+            {departments.isPending ? 'Loading…' : 'Another department'}
+          </option>
+        )}
+        {options.map(({ department, depth }) => (
           <option key={department.id} value={department.id}>
             {indented(department.name, depth)}
           </option>

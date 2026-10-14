@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema, moneySchema, pageQuerySchema, type Page } from './common';
+import { daySchema, idSchema, moneySchema, pageQuerySchema, type Page } from './common';
 
 /** Decided by the start and end date on the company's current day. */
 export const employmentStatusSchema = z.enum(['active', 'starting', 'left']);
@@ -41,9 +41,11 @@ export const employeePrivateSchema = z.object({
 });
 export type EmployeePrivate = z.infer<typeof employeePrivateSchema>;
 
+export const managerSchema = z.object({ id: idSchema, name: z.string() });
+
 export const employeeProfileSchema = employeeSummarySchema.extend({
   startDate: z.string(),
-  manager: z.object({ id: idSchema, name: z.string() }).nullable(),
+  manager: managerSchema.nullable(),
   /** Left out for people who may not see it. */
   private: employeePrivateSchema.optional(),
   isSelf: z.boolean(),
@@ -66,6 +68,24 @@ export const contactDetailsSchema = z
   .refine((fields) => Object.keys(fields).length > 0, 'Send at least one field');
 export type ContactDetails = z.infer<typeof contactDetailsSchema>;
 
+export const employmentTypeSchema = z.enum(['full_time', 'part_time', 'contractor']);
+export type EmploymentType = z.infer<typeof employmentTypeSchema>;
+
+const dates = {
+  /** The first day it is true. */
+  effectiveFrom: z.string(),
+  /** The first day it is not true any more. */
+  effectiveTo: z.string().nullable(),
+};
+
+export const jobSchema = z.object({
+  department: z.object({ id: idSchema, name: z.string() }),
+  position: z.object({ id: idSchema, title: z.string() }),
+  employmentType: employmentTypeSchema,
+  weeklyMinutes: z.number().int(),
+});
+export type Job = z.infer<typeof jobSchema>;
+
 export const compensationSchema = z.object({
   payType: z.enum(['salaried', 'hourly']),
   /** For a whole year when salaried, for one hour otherwise. */
@@ -74,3 +94,72 @@ export const compensationSchema = z.object({
   reason: z.string(),
 });
 export type Compensation = z.infer<typeof compensationSchema>;
+
+export const historyQuerySchema = z.strictObject({
+  kind: z.enum(['job', 'manager', 'compensation']),
+});
+export type HistoryQuery = z.infer<typeof historyQuerySchema>;
+
+/**
+ * What we believe now, newest first. Days without an entry had none. What is planned, and
+ * that an entry is going to end, is only there for people with `employee.read_private`.
+ */
+export const employeeHistorySchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('job'), items: z.array(jobSchema.extend(dates)) }),
+  z.object({
+    kind: z.literal('manager'),
+    items: z.array(z.object({ manager: managerSchema, ...dates })),
+  }),
+  z.object({ kind: z.literal('compensation'), items: z.array(compensationSchema.extend(dates)) }),
+]);
+export type EmployeeHistory = z.infer<typeof employeeHistorySchema>;
+
+export const asOfQuerySchema = z.strictObject({ day: daySchema });
+export type AsOfQuery = z.infer<typeof asOfQuerySchema>;
+
+/** Null means that there was none on that day, for example before the first day of work. */
+export const employeeAsOfSchema = z.object({
+  day: z.string(),
+  job: jobSchema.nullable(),
+  manager: managerSchema.nullable(),
+  /** Left out for people who may not see it. */
+  compensation: compensationSchema.nullable().optional(),
+});
+export type EmployeeAsOf = z.infer<typeof employeeAsOfSchema>;
+
+const changedDays = {
+  effectiveFrom: daySchema,
+  /**
+   * The first day the change does not apply to. Null means from then on, and replaces later
+   * changes that were entered before.
+   */
+  effectiveTo: daySchema.nullable(),
+};
+const endsAfterItStarts = (days: { effectiveFrom: string; effectiveTo: string | null }) =>
+  days.effectiveTo === null || days.effectiveTo > days.effectiveFrom;
+const endsTooEarly = { path: ['effectiveTo'], message: 'Choose a day after the first one' };
+
+/** The whole job, because the days it covers may have had several. */
+export const jobChangeSchema = z
+  .strictObject({
+    ...changedDays,
+    departmentId: idSchema,
+    positionId: idSchema,
+    employmentType: employmentTypeSchema,
+    weeklyMinutes: z
+      .number()
+      .int()
+      .min(1, 'Enter the hours in a week')
+      .max(7 * 24 * 60, 'A week does not have that many hours'),
+  })
+  .refine(endsAfterItStarts, endsTooEarly);
+export type JobChange = z.infer<typeof jobChangeSchema>;
+
+export const managerChangeSchema = z
+  .strictObject({
+    ...changedDays,
+    /** Null for someone who reports to nobody. */
+    managerId: idSchema.nullable(),
+  })
+  .refine(endsAfterItStarts, endsTooEarly);
+export type ManagerChange = z.infer<typeof managerChangeSchema>;

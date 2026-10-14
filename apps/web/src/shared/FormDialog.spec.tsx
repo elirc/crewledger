@@ -1,6 +1,8 @@
+import { onlineManager } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderRoute } from '../../test/render';
+import { ApiError } from './api';
 import { FormDialog } from './FormDialog';
 
 describe('a dialog with a form', () => {
@@ -16,5 +18,21 @@ describe('a dialog with a form', () => {
     expect(onClose).not.toHaveBeenCalled();
     finish();
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('says so without a connection, and can be left', async () => {
+    onlineManager.setOnline(false);
+    try {
+      const save = async () => {
+        throw new ApiError(0, 'unreachable', 'No connection');
+      };
+      const element = <FormDialog title="Rename" action="Rename" save={save} onClose={() => {}} />;
+      renderRoute('/', [{ path: '/', element }]);
+      await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

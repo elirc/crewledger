@@ -378,6 +378,10 @@ describe('the company', () => {
     });
     renderRoute('/settings/company');
     const name = await screen.findByLabelText('Name');
+    await screen.findByRole('option', { name: 'Asia/Kolkata' });
+    // Trying out another one and going back is not a change.
+    await userEvent.selectOptions(screen.getByLabelText('Time zone'), 'Asia/Kolkata');
+    await userEvent.selectOptions(screen.getByLabelText('Time zone'), 'America/Chicago');
     for (const letter of ['x', 'y']) {
       await userEvent.type(name, letter);
       expect(screen.queryByText('Saved')).not.toBeInTheDocument();
@@ -387,6 +391,36 @@ describe('the company', () => {
     }
     const sent = calls.filter((call) => call.method === 'PATCH').map((call) => call.body);
     expect(sent).toEqual([{ name: 'Fernhill Foodsx' }, { name: 'Fernhill Foodsxy' }]);
+  });
+
+  it('keeps what someone changed while the rest was being saved', async () => {
+    const calls = mockApi({
+      ...table,
+      'PATCH /api/app/company': ({ body }: { body: object }) => ({
+        status: 200,
+        body: { ...company, ...body },
+      }),
+    });
+    let finish = () => {};
+    const slow = new Promise<void>((resolve) => (finish = resolve));
+    const answer = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === 'PATCH') await slow;
+      return answer(input, init);
+    };
+    renderRoute('/settings/company');
+    await userEvent.type(await screen.findByLabelText('Name'), 'x');
+    const save = screen.getByRole('button', { name: 'Save' });
+    await userEvent.click(save);
+    await userEvent.selectOptions(screen.getByLabelText('Weeks start on'), 'Sunday');
+    finish();
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Weeks start on')).toHaveValue('7');
+    await userEvent.click(save);
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    const sent = calls.filter((call) => call.method === 'PATCH').map((call) => call.body);
+    expect(sent).toEqual([{ name: 'Fernhill Foodsx' }, { weekStartsOn: 7 }]);
   });
 
   it('keeps its time zone when the others do not load', async () => {

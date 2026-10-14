@@ -137,3 +137,12 @@ Deciding on a request is not in the matrix, because it does not come from a role
 person a step is assigned to, or their active delegate, may decide it. **Nobody decides on
 their own request**, whatever their role, including through a delegation. A request is
 someone's own if they made it or if it is about them.
+
+A step names a kind of approver, and it is given to one person of that kind when its turn
+comes. If nobody of that kind may decide it, it goes to the nearest manager above the employee
+who may, and then to a company admin. If there is none either, the request cannot be sent or
+move on, and whoever tries gets an error. Someone who has left can no longer decide.
+
+Reading an approval policy needs `approval_policy.update` too. A company admin decides who
+approves, so they can give themselves a step in pay changes and see the amounts in the ones
+that wait for them. Every change to a policy is in the audit log.

@@ -13,6 +13,7 @@ import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
+import { AuditService } from '../audit';
 import { CompaniesService } from './companies.service';
 
 /**
@@ -31,6 +32,7 @@ export class CalendarService {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly companies: CompaniesService,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -97,8 +99,8 @@ export class CalendarService {
         where: { companyId, effectiveFrom: { gte: effectiveFrom } },
       });
       await tx.holidayCalendarChoice.create({ data: { companyId, calendarId, effectiveFrom } });
-      const target = { type: 'company', id: companyId };
-      await this.audit(tx, actor, 'holiday_calendar.chosen', target, {
+      const target = { type: 'company', id: companyId, companyId };
+      await this.audit.record(tx, actor, 'holiday_calendar.chosen', target, {
         calendarId,
         from,
         replaced,
@@ -141,10 +143,16 @@ export class CalendarService {
           SELECT ${created.id}::uuid, day, name FROM public_holidays
           WHERE calendar_id = ${copyFromId}::uuid`;
       }
-      await this.audit(tx, actor, 'holiday_calendar.created', calendarTarget(created.id), {
-        name,
-        copyFromId,
-      });
+      await this.audit.record(
+        tx,
+        actor,
+        'holiday_calendar.created',
+        calendarTarget(companyId, created.id),
+        {
+          name,
+          copyFromId,
+        },
+      );
       return summary(created);
     });
   }
@@ -161,7 +169,13 @@ export class CalendarService {
       if (count === 0) {
         throw AppError.conflict('holiday_exists', 'This day is already a public holiday');
       }
-      await this.audit(tx, actor, 'holiday.added', calendarTarget(calendarId), { day, name });
+      await this.audit.record(
+        tx,
+        actor,
+        'holiday.added',
+        calendarTarget(actor.companyId, calendarId),
+        { day, name },
+      );
       return { day, name };
     });
   }
@@ -175,7 +189,13 @@ export class CalendarService {
         RETURNING name`;
       if (!removed) throw AppError.notFound('The holiday');
       const { name } = removed;
-      await this.audit(tx, actor, 'holiday.removed', calendarTarget(calendarId), { day, name });
+      await this.audit.record(
+        tx,
+        actor,
+        'holiday.removed',
+        calendarTarget(actor.companyId, calendarId),
+        { day, name },
+      );
     });
   }
 
@@ -205,29 +225,13 @@ export class CalendarService {
     });
     return rows.map((row) => ({ calendarId: row.calendarId, from: toDay(row.effectiveFrom) }));
   }
-
-  private async audit(
-    tx: Db,
-    actor: UserActor,
-    action: string,
-    target: { type: string; id: string },
-    details: Prisma.InputJsonObject,
-  ): Promise<void> {
-    await tx.auditEntry.create({
-      data: {
-        companyId: actor.companyId,
-        actorId: actor.userId,
-        actorType: actor.type,
-        action,
-        targetType: target.type,
-        targetId: target.id,
-        details,
-      },
-    });
-  }
 }
 
-const calendarTarget = (id: string) => ({ type: 'holiday_calendar', id });
+const calendarTarget = (companyId: string, id: string) => ({
+  type: 'holiday_calendar',
+  id,
+  companyId,
+});
 
 const summary = (row: {
   id: string;

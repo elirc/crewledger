@@ -5,12 +5,14 @@ import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
+import { AuditService } from '../audit';
 
 @Injectable()
 export class CompaniesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
+    private readonly audit: AuditService,
   ) {}
 
   /** For other modules, which have already decided that the caller may know. */
@@ -48,17 +50,8 @@ export class CompaniesService {
         where: { id: companyId },
         data: { ...company, settings: { update: { weekStartsOn } } },
       });
-      await tx.auditEntry.create({
-        data: {
-          companyId,
-          actorId: actor.userId,
-          actorType: actor.type,
-          action: 'company.updated',
-          targetType: 'company',
-          targetId: companyId,
-          details: { changes },
-        },
-      });
+      const target = { type: 'company', id: companyId, companyId };
+      await this.audit.record(tx, actor, 'company.updated', target, { changes });
       return this.details(companyId, tx);
     });
   }

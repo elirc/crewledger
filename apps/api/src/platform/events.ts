@@ -1,5 +1,6 @@
 import { applyDecorators, Injectable, SetMetadata } from '@nestjs/common';
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
+import type { ApprovalSubjectType } from '@crewledger/contracts';
 import type { Db } from '@crewledger/db';
 
 /**
@@ -10,6 +11,26 @@ import type { Db } from '@crewledger/db';
 export interface DomainEvents {
   'employee.hired': { employeeId: string };
   'employee.terminated': { employeeId: string };
+  /** It is this person's turn to decide. Sent once for each step. */
+  'approval.requested': {
+    requestId: string;
+    stepId: string;
+    assigneeId: string;
+    subjectType: ApprovalSubjectType;
+    subjectId: string;
+  };
+  /**
+   * Every module that asks for approvals gets these, so look at `subjectType` first. There is
+   * none for a request that was cancelled.
+   */
+  'approval.completed': {
+    requestId: string;
+    subjectType: ApprovalSubjectType;
+    subjectId: string;
+    /** A user ID. */
+    requestedBy: string;
+    outcome: 'approved' | 'rejected';
+  };
 }
 export type EventType = keyof DomainEvents;
 

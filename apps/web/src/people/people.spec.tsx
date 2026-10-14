@@ -99,6 +99,35 @@ describe('people page', () => {
     expect(screen.getByLabelText('Status')).toHaveValue('left');
   });
 
+  it.each(['/people', '/people?cursor=luis'])(
+    'leaves the focus in the search field after Enter on %s',
+    async (path) => {
+      mockApi({
+        'GET /api/app/org/departments': departments,
+        'GET /api/app/employees': { items: [petra], nextCursor: null },
+      });
+      const { router } = renderRoute(path);
+      const field = await screen.findByLabelText('Name, number or email');
+      await userEvent.type(field, ' petra{Enter}');
+      await waitFor(() => expect(router.state.location.search).toBe('?q=petra'));
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue('petra');
+    },
+  );
+
+  it('keeps a filter for a department that is not in the tree', async () => {
+    const calls = mockApi({
+      'GET /api/app/org/departments': departments,
+      'GET /api/app/employees': { items: [petra], nextCursor: null },
+    });
+    renderRoute('/people?departmentId=archived');
+    await screen.findByRole('option', { name: 'Another department' });
+    expect(screen.getByLabelText('Department')).toHaveValue('archived');
+    await userEvent.type(screen.getByLabelText('Name, number or email'), 'petra{Enter}');
+    await waitFor(() => expect(calls.at(-1)?.query.get('q')).toBe('petra'));
+    expect(calls.at(-1)?.query.get('departmentId')).toBe('archived');
+  });
+
   it('starts with the people who work here, and can show everyone', async () => {
     const calls = mockApi({
       'GET /api/app/org/departments': departments,

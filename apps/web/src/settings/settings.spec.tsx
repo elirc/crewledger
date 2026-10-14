@@ -130,6 +130,24 @@ describe('the departments', () => {
     expect(screen.getByText('Money')).toBeInTheDocument();
   });
 
+  it('are gone from the tree when one was archived, and the focus is not lost', async () => {
+    let items = everything.items;
+    mockApi({
+      ...asAdmin,
+      'GET /api/app/org/departments': () => ({ status: 200, body: { items } }),
+      'POST /api/app/org/departments/fin/archive': () => {
+        items = items.filter((item) => item.id !== 'fin');
+        return { status: 204 };
+      },
+    });
+    renderRoute('/settings/departments');
+    await userEvent.click(await screen.findByRole('button', { name: 'Archive Finance' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    await dialogIsGone();
+    expect(screen.queryByText('Finance')).not.toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveFocus();
+  });
+
   it('stay when the API refuses to archive one, and the dialog says why', async () => {
     mockApi({
       ...asAdmin,
@@ -219,7 +237,7 @@ describe('the users', () => {
     const calls = mockApi({ ...table, 'PUT /api/app/users/sol/roles': sol });
     const places = await openSol();
     expect(places.getByRole('checkbox', { name: 'Operations' })).toBeChecked();
-    expect(places.getByRole('checkbox', { name: 'An archived department' })).toBeChecked();
+    expect(places.getByRole('checkbox', { name: /An archived department/ })).toBeChecked();
     await userEvent.click(places.getByRole('checkbox', { name: 'Finance' }));
     await userEvent.click(screen.getByRole('checkbox', { name: /Payroll admin/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -236,6 +254,7 @@ describe('the users', () => {
     await openSol();
     await userEvent.click(screen.getByRole('checkbox', { name: /HR partner/ }));
     expect(screen.queryByRole('group', { name: 'Looks after' })).not.toBeInTheDocument();
+    expect(screen.getByText(/also takes away an archived department for good/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await dialogIsGone();
     expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
@@ -271,11 +290,32 @@ describe('the users', () => {
     });
   });
 
+  it('keep the message of the API when their new roles do not load', async () => {
+    let lists = 0;
+    mockApi({
+      ...table,
+      'GET /api/app/users': () =>
+        (lists += 1) === 1
+          ? { status: 200, body: { items: [sol], nextCursor: null } }
+          : { status: 400, body: { detail: 'Not now' } },
+      'PUT /api/app/users/sol/roles': () => ({
+        status: 409,
+        body: { code: 'roles_changed', detail: 'Someone was faster' },
+      }),
+    });
+    await openSol();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Someone was faster');
+    expect(dialog.queryByText(/This is what they are now/)).not.toBeInTheDocument();
+  });
+
   it('are found by a search that stays in the address', async () => {
     const calls = mockApi(table);
     const { router } = renderRoute('/settings/users?cursor=sol');
     await userEvent.type(await screen.findByLabelText('Name or email'), ' sol {Enter}');
     await waitFor(() => expect(router.state.location.search).toBe('?search=sol'));
+    expect(screen.getByLabelText('Name or email')).toHaveFocus();
     await waitFor(() => expect(Object.fromEntries(calls.at(-1)!.query)).toEqual({ search: 'sol' }));
   });
 });
@@ -324,6 +364,29 @@ describe('the company', () => {
       timeZone: 'Asia/Kolkata',
     });
     expect(screen.getByLabelText('Time zone')).toHaveValue('Asia/Kolkata');
+  });
+
+  it('never sends back what a colleague has changed in the meantime', async () => {
+    let saved = company;
+    const calls = mockApi({
+      ...table,
+      'PATCH /api/app/company': ({ body }: { body: object }) => {
+        // Someone else has chosen Asia/Kolkata since this page was opened.
+        saved = { ...saved, timeZone: 'Asia/Kolkata', ...body };
+        return { status: 200, body: saved };
+      },
+    });
+    renderRoute('/settings/company');
+    const name = await screen.findByLabelText('Name');
+    for (const letter of ['x', 'y']) {
+      await userEvent.type(name, letter);
+      expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('Saved')).toBeInTheDocument();
+      expect(screen.getByLabelText('Time zone')).toHaveValue('Asia/Kolkata');
+    }
+    const sent = calls.filter((call) => call.method === 'PATCH').map((call) => call.body);
+    expect(sent).toEqual([{ name: 'Fernhill Foodsx' }, { name: 'Fernhill Foodsxy' }]);
   });
 
   it('keeps its time zone when the others do not load', async () => {

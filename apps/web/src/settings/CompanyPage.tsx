@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../shared/api';
 import { Fact } from '../shared/Fact';
-import { Field, Form, SelectField, textOf } from '../shared/form';
+import { Field, Form, SelectField } from '../shared/form';
 import { meQuery } from '../shared/me';
 import { Button, ErrorMessage, Loading, PageHeader } from '../shared/ui';
 import { HolidayCalendar } from './HolidayCalendar';
@@ -30,9 +30,9 @@ export function CompanyPage() {
 }
 
 function Details({ company }: { company: CompanyDetails }) {
-  // The page may load the company again while someone types. Compare with what they started
-  // from, so that we do not undo what a colleague has changed in the meantime.
-  const [opened, setOpened] = useState(company);
+  // Only what someone changed here and has not saved. The other fields show what the company
+  // has now, so saving never sends back a value that a colleague has replaced in the meantime.
+  const [changes, setChanges] = useState<UpdateCompany>({});
   const queryClient = useQueryClient();
   const zones = useQuery({
     queryKey: ['time-zones'],
@@ -42,56 +42,51 @@ function Details({ company }: { company: CompanyDetails }) {
   const save = useMutation({
     mutationFn: (body: UpdateCompany) =>
       api<CompanyDetails>('/api/app/company', { method: 'PATCH', body }),
-    onSuccess: (updated) => {
-      setOpened(updated);
+    onSuccess: (updated, sent) => {
       queryClient.setQueryData(companyKey, updated);
+      // Someone may have gone on typing while it was being saved.
+      setChanges((current) => (current === sent ? {} : current));
       // The name is at the top of every page, and the time zone decides which day it is.
       void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
     },
   });
-
-  const submit = (form: FormData) => {
-    const name = textOf(form, 'name').trim();
-    const timeZone = textOf(form, 'timeZone');
-    const weekStartsOn = Number(textOf(form, 'weekStartsOn'));
-    save.mutate({
-      ...(name !== opened.name && { name }),
-      ...(timeZone !== opened.timeZone && { timeZone }),
-      ...(weekStartsOn !== opened.weekStartsOn && { weekStartsOn }),
-    });
+  const change = (changed: UpdateCompany) => {
+    setChanges({ ...changes, ...changed });
+    if (save.isSuccess) save.reset();
   };
+  const shown = { ...company, ...changes };
   const names = zones.data?.items ?? [];
 
   return (
     <section className="section" aria-label="Details">
-      <Form
-        error={save.error}
-        onSubmit={submit}
-        onChange={() => {
-          if (save.isSuccess) save.reset();
-        }}
-      >
-        <Field label="Name" name="name" maxLength={120} defaultValue={company.name} />
+      <Form error={save.error} onSubmit={() => save.mutate(changes)}>
+        <Field
+          label="Name"
+          name="name"
+          maxLength={120}
+          value={shown.name}
+          onChange={(event) => change({ name: event.target.value })}
+        />
         <SelectField
-          // The choice is not in the list until the list is there, so start again with it.
-          key={names.length}
           label="Time zone"
           name="timeZone"
-          defaultValue={company.timeZone}
+          value={shown.timeZone}
+          onChange={(event) => change({ timeZone: event.target.value })}
           hint={
             zones.isError
               ? 'The other time zones did not load. Open the page again to choose one.'
               : 'Decides which day it is for everyone here.'
           }
         >
-          {(names.includes(company.timeZone) ? names : [company.timeZone, ...names]).map((name) => (
+          {(names.includes(shown.timeZone) ? names : [shown.timeZone, ...names]).map((name) => (
             <option key={name}>{name}</option>
           ))}
         </SelectField>
         <SelectField
           label="Weeks start on"
           name="weekStartsOn"
-          defaultValue={company.weekStartsOn}
+          value={shown.weekStartsOn}
+          onChange={(event) => change({ weekStartsOn: Number(event.target.value) })}
           hint="For calendars. Pay by the week does not depend on it."
         >
           {weekdays.map((name, index) => (

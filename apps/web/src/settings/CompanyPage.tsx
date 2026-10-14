@@ -29,6 +29,12 @@ export function CompanyPage() {
   );
 }
 
+/** Without the values that `current` has as well, so they are not sent for no reason. */
+const differing = (changes: UpdateCompany, current: UpdateCompany) =>
+  Object.fromEntries(
+    Object.entries(changes).filter(([key, value]) => value !== current[key as keyof UpdateCompany]),
+  ) as UpdateCompany;
+
 function Details({ company }: { company: CompanyDetails }) {
   // Only what someone changed here and has not saved. The other fields show what the company
   // has now, so saving never sends back a value that a colleague has replaced in the meantime.
@@ -45,13 +51,14 @@ function Details({ company }: { company: CompanyDetails }) {
     onSuccess: (updated, sent) => {
       queryClient.setQueryData(companyKey, updated);
       // Someone may have gone on typing while it was being saved.
-      setChanges((current) => (current === sent ? {} : current));
+      setChanges((current) => differing(current, sent));
       // The name is at the top of every page, and the time zone decides which day it is.
       void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
     },
   });
   const change = (changed: UpdateCompany) => {
-    setChanges({ ...changes, ...changed });
+    // A field that is back to what it was is not a change. A colleague may still change it.
+    setChanges(differing({ ...changes, ...changed }, company));
     if (save.isSuccess) save.reset();
   };
   const shown = { ...company, ...changes };
@@ -100,7 +107,7 @@ function Details({ company }: { company: CompanyDetails }) {
             Save
           </Button>
           <p className="saved" role="status">
-            {save.isSuccess && 'Saved'}
+            {save.isSuccess && Object.keys(changes).length === 0 && 'Saved'}
           </p>
         </div>
       </Form>

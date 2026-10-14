@@ -42,6 +42,9 @@ export function createQueryClient() {
         // Asking again does not help when the answer was "no".
         retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status < 500),
       },
+      // Without a connection, say so. Otherwise it waits without a word, and is sent later, when
+      // nobody expects it any more.
+      mutations: { networkMode: 'always' },
     },
   });
   return client;

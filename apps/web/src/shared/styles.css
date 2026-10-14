@@ -703,10 +703,14 @@ html:has(dialog[open]) {
   padding: 0.25rem 1rem;
 }
 
-/* The actions are on a line of their own here, and have more height than the name. */
+/* The actions get a line of their own, and have more height than the name. */
 @media (max-width: 40rem) {
-  .tree__row {
+  .tree__row:has(.actions) {
     padding-top: 0.75rem;
+  }
+
+  .tree__row .actions {
+    flex-basis: 100%;
   }
 }
 

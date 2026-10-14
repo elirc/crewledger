@@ -9,10 +9,15 @@ test('a dialog keeps the focus, and gives it back', async ({ page }) => {
   await add.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('Title')).toBeFocused();
-  // Four controls, so this goes round more than once. It never reaches the page behind.
+  // Four controls, so this goes round more than once. On the way the browser itself can have the
+  // focus, and then it is on the body. The page behind never gets it.
   for (let i = 0; i < 9; i += 1) {
     await page.keyboard.press('Tab');
-    expect(await add.evaluate((button) => button === document.activeElement)).toBe(false);
+    const isKept = await dialog.evaluate(
+      (element) =>
+        element.contains(document.activeElement) || document.activeElement === document.body,
+    );
+    expect(isKept).toBe(true);
   }
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -33,18 +38,21 @@ test('a change that is refused leaves the focus where it was', async ({ page }) 
 });
 
 test('the focus is not lost when the button that had it is gone', async ({ page }) => {
+  // An archived position keeps its code, so every run on the same database needs another one.
+  const run = Date.now().toString(36);
+  const title = `Night watch ${run}`;
   await page.goto('/settings/departments/positions');
   await signIn(page, accounts.companyAdmin);
   await page.getByRole('button', { name: 'Add a position' }).click();
-  await page.getByLabel('Title').fill('Night watch');
-  await page.getByLabel('Code').fill('NIGHT');
+  await page.getByLabel('Title').fill(title);
+  await page.getByLabel('Code').fill(`N-${run}`);
   await page.keyboard.press('Enter');
 
-  await page.getByRole('button', { name: 'Archive Night watch' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Archive Night watch?' });
+  await page.getByRole('button', { name: `Archive ${title}` }).click();
+  const dialog = page.getByRole('dialog', { name: `Archive ${title}?` });
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await dialog.getByRole('button', { name: 'Archive' }).click();
-  await expect(page.getByRole('rowheader', { name: 'Night watch' })).toHaveCount(0);
+  await expect(page.getByRole('rowheader', { name: title })).toHaveCount(0);
   await expect(page.getByRole('main')).toBeFocused();
 });
 

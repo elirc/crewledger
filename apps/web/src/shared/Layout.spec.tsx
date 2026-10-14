@@ -96,7 +96,7 @@ describe('the account menu', () => {
     await open();
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Not now');
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Sign out' })).not.toHaveAttribute('aria-busy');
   });
 
   it('has no profile for an account without an employee record', async () => {

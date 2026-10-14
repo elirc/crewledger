@@ -6,11 +6,13 @@ import { ApiError } from './api';
 export function Button({
   variant = 'primary',
   busy = false,
+  onClick,
   children,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   /** `quiet` is for several small actions next to each other, such as in a table. */
   variant?: 'primary' | 'secondary' | 'danger' | 'quiet';
+  /** Something is on its way because of it. Until then, pressing it again does nothing. */
   busy?: boolean;
 }) {
   return (
@@ -18,8 +20,13 @@ export function Button({
       type="button"
       {...rest}
       className={`button button--${variant}`}
-      disabled={busy || rest.disabled}
+      // Not `disabled`. The browser would take the focus away from it, and nothing would have it.
+      aria-disabled={busy || undefined}
       aria-busy={busy || undefined}
+      onClick={(event) => {
+        if (busy) event.preventDefault();
+        else onClick?.(event);
+      }}
     >
       {children}
     </button>

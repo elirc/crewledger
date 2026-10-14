@@ -154,7 +154,8 @@ main:focus {
   color: var(--accent-dark);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled] {
   opacity: 0.55;
   cursor: not-allowed;
 }

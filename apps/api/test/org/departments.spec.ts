@@ -1,8 +1,7 @@
 import { toDate } from '@crewledger/dates';
 import type { DepartmentNode } from '@crewledger/contracts';
-import type { Db } from '@crewledger/db';
-import type { Response } from 'supertest';
 import { startApp, type TestApp } from '../app';
+import { overtakenBy } from '../overtaken';
 
 describe('departments', () => {
   let t: TestApp;
@@ -37,34 +36,6 @@ describe('departments', () => {
       nodes.map((n) => (n.children.length > 0 ? [n.name, outline(n.children)] : n.name));
     const res = await admin.get('/api/app/org/departments').expect(200);
     return outline(res.body.items as DepartmentNode[]);
-  };
-
-  const someoneWaitsForALock = async () => {
-    for (let tries = 0; tries < 200; tries += 1) {
-      const [row] = await t.prisma.$queryRaw<{ waiting: number }[]>`
-        SELECT count(*)::int AS waiting FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-      if (row!.waiting > 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    throw new Error('nobody waited for a lock');
-  };
-
-  /** Sends a request that still sees the tree before a change, and waits until it is made. */
-  const overtakenBy = async (
-    change: (tx: Db) => Promise<unknown>,
-    send: () => PromiseLike<Response>,
-  ) => {
-    let answer: Promise<Response> | undefined;
-    await t.prisma.$transaction(
-      async (tx) => {
-        await change(tx);
-        answer = Promise.resolve(send());
-        await someoneWaitsForALock();
-      },
-      { timeout: 20_000 },
-    );
-    return answer!;
   };
 
   it('are a tree, sorted by name, without the archived ones', async () => {
@@ -155,6 +126,7 @@ describe('departments', () => {
 
   it('are not moved when someone else moved them a moment earlier', async () => {
     const res = await overtakenBy(
+      t.prisma,
       (tx) => tx.department.update({ where: { id: warehouse.id }, data: { parentId: finance.id } }),
       () => admin.post(url(warehouse.id, '/move')).send({ parentId: null }),
     );
@@ -313,6 +285,7 @@ describe('departments', () => {
         }),
       );
       const res = await overtakenBy(
+        t.prisma,
         async (tx) => {
           await tx.department.update({ where: { id: cold.id }, data: { parentId: null } });
           await tx.department.update({

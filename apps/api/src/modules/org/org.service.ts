@@ -95,11 +95,7 @@ export class OrgService {
       }
       // Decided on the locked tree. AccessService answered before the lock, and a department
       // further up may have moved since then.
-      const assigned = await tx.hrPartnerDepartment.findMany({
-        where: { companyId, userId: actor.userId },
-        select: { departmentId: true },
-      });
-      const own = new Set(assigned.flatMap((row) => [...withDescendants(tree, row.departmentId)]));
+      const own = await this.ownDepartments(tx, actor, tree);
       if (parentId !== null && own.has(parentId) && !own.has(id)) {
         throw new AppError(
           403,
@@ -190,9 +186,7 @@ export class OrgService {
   async renamePosition(actor: UserActor, id: string, title: string): Promise<Position> {
     this.access.assertCompany(actor, 'org.update');
     const position = await this.position(actor.companyId, id);
-    if (position.archivedAt) {
-      throw AppError.conflict('position_archived', 'This position is archived');
-    }
+    if (position.archivedAt) throw positionArchived();
     return this.prisma.client.position.update({
       where: { companyId_id: { companyId: actor.companyId, id } },
       data: { title },
@@ -210,12 +204,46 @@ export class OrgService {
     });
   }
 
+  /**
+   * Refuses to put someone into something that is archived. The department cannot be archived
+   * before your transaction ends.
+   */
+  async assertOpen(
+    tx: Db,
+    companyId: string,
+    { departmentId, positionId }: { departmentId?: string; positionId?: string },
+  ): Promise<void> {
+    if (departmentId !== undefined) {
+      const [department] = await tx.$queryRaw<{ archived: boolean }[]>`
+        SELECT archived_at IS NOT NULL AS archived FROM departments
+        WHERE company_id = ${companyId}::uuid AND id = ${departmentId}::uuid FOR KEY SHARE`;
+      if (!department) throw AppError.notFound('The department');
+      if (department.archived) throw departmentArchived();
+    }
+    if (positionId !== undefined) {
+      const position = await this.position(companyId, positionId, tx);
+      if (position.archivedAt) throw positionArchived();
+    }
+  }
+
+  /**
+   * What the actor looks after as an HR partner at this moment. `AccessService` remembers its
+   * answer for the whole request, which is too old once you had to wait for a lock.
+   */
+  async ownDepartments(tx: Db, actor: UserActor, tree?: TreeRow[]): Promise<Set<string>> {
+    const { companyId, userId } = actor;
+    const assigned = await tx.hrPartnerDepartment.findMany({
+      where: { companyId, userId },
+      select: { departmentId: true },
+    });
+    if (assigned.length === 0) return new Set();
+    const rows = tree ?? (await readTree(tx, companyId));
+    return new Set(assigned.flatMap((row) => [...withDescendants(rows, row.departmentId)]));
+  }
+
   /** The department itself and everything below it. */
   async departmentAndBelow(companyId: string, id: string): Promise<string[]> {
-    const tree = await this.prisma.client.department.findMany({
-      where: { companyId },
-      select: { id: true, parentId: true, archivedAt: true },
-    });
+    const tree = await readTree(this.prisma.client, companyId);
     if (!tree.some((row) => row.id === id)) throw AppError.notFound('The department');
     return [...withDescendants(tree, id)];
   }
@@ -305,8 +333,8 @@ export class OrgService {
     return row;
   }
 
-  private async position(companyId: string, id: string) {
-    const row = await this.prisma.client.position.findUnique({
+  private async position(companyId: string, id: string, db: Db = this.prisma.client) {
+    const row = await db.position.findUnique({
       where: { companyId_id: { companyId, id } },
     });
     if (!row) throw AppError.notFound('The position');
@@ -325,11 +353,14 @@ async function lockTree(tx: Db, companyId: string): Promise<TreeRow[]> {
   await tx.$queryRaw`
     SELECT id FROM departments WHERE company_id = ${companyId}::uuid
     ORDER BY id FOR NO KEY UPDATE`;
-  return tx.department.findMany({
+  return readTree(tx, companyId);
+}
+
+const readTree = (db: Db, companyId: string): Promise<TreeRow[]> =>
+  db.department.findMany({
     where: { companyId },
     select: { id: true, parentId: true, archivedAt: true },
   });
-}
 
 function assertOpen(tree: TreeRow[], id: string): void {
   if (tree.find((row) => row.id === id)?.archivedAt) throw departmentArchived();
@@ -346,6 +377,7 @@ function withDescendants(tree: TreeRow[], id: string): Set<string> {
 
 const departmentArchived = () =>
   AppError.conflict('department_archived', 'This department is archived');
+const positionArchived = () => AppError.conflict('position_archived', 'This position is archived');
 
 async function orCodeTaken<T>(what: string, work: () => Promise<T>): Promise<T> {
   try {

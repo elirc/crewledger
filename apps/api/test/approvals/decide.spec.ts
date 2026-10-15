@@ -172,6 +172,33 @@ describe('approvals', () => {
     await cancel(f.companyId, { subjectType: 'timesheet', subjectId: newId() });
   });
 
+  it('are either decided or withdrawn when both happen together', async () => {
+    const subject = await ask(t, f.petra, f.petra);
+    const step = await stepFor(f.hana);
+    const [decision, cancelled] = await Promise.all([
+      decide(f.hana, step),
+      cancel(f.companyId, subject).then(
+        () => true,
+        (error: { code: string }) => error.code,
+      ),
+    ]);
+    const { status } = await t.prisma.approvalRequest.findFirstOrThrow();
+    const completed = (await events()).filter(({ type }) => type === 'approval.completed');
+    const decisionWon = {
+      decision: 204,
+      cancelled: 'approval_completed',
+      status: 'approved',
+      completed: 1,
+    };
+    const cancelWon = { decision: 409, cancelled: true, status: 'cancelled', completed: 0 };
+    expect([decisionWon, cancelWon]).toContainEqual({
+      decision: decision.status,
+      cancelled,
+      status,
+      completed: completed.length,
+    });
+  });
+
   it('tell the owner of the subject whom it waits for', async () => {
     const { subjectType, subjectId } = await raise();
     const waitsFor = async (person: typeof f.sol) =>
@@ -224,7 +251,27 @@ describe('approvals', () => {
       ]);
     });
 
-    it('come in pages, the longest waiting first', async () => {
+    it('show the words of others only while the request waits for the reader', async () => {
+      await raise();
+      await decide(f.sol, await stepFor(f.sol), {
+        decision: 'approve',
+        comment: 'Fits the budget',
+      }).expect(204);
+      const commentsFor = async (person: typeof f.sol, box: 'waiting' | 'sent' | 'done') =>
+        (await boxOf(person, box)).items[0]!.steps.map((step) => step.comment);
+      expect(await commentsFor(f.greta, 'waiting')).toEqual(['Fits the budget', null]);
+
+      await decide(f.greta, await stepFor(f.greta), {
+        decision: 'reject',
+        comment: 'Not before January',
+      }).expect(204);
+      const all = ['Fits the budget', 'Not before January'];
+      expect(await commentsFor(f.hana, 'sent')).toEqual(all);
+      expect(await commentsFor(f.sol, 'done')).toEqual(['Fits the budget', undefined]);
+      expect(await commentsFor(f.greta, 'done')).toEqual([undefined, 'Not before January']);
+    });
+
+    it('come in pages, the first one sent first', async () => {
       const luis = await f.person('Luis', f.hana);
       const subjects = [];
       for (const person of [f.petra, luis, f.petra]) {

@@ -149,6 +149,9 @@ them, and they still need the role on the day they decide. For everything else, 
 with the person who was asked, even if their role or their team changes before they decide.
 Someone who has left can no longer decide at all.
 
+Approvers can leave a comment. The requester sees it, and so does whoever has to decide next.
+An approver who is done sees only their own, because a comment may say something about pay.
+
 Reading an approval policy needs `approval_policy.update` too. A company admin decides who
 approves, so they can give themselves a step in pay changes and see the amounts in the ones
 that wait for them. Every change to a policy is in the audit log.

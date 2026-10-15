@@ -19,7 +19,11 @@ export const approvalStepKindSchema = z.enum([
 ]);
 export type ApprovalStepKind = z.infer<typeof approvalStepKindSchema>;
 
-/** What a condition can look at. The module that asks for approval supplies the number. */
+/**
+ * What a condition can look at. The module that asks for approval supplies the number.
+ * `increase_bps` is how much pay goes up. A cut is below zero, so it never meets a condition,
+ * and a company that wants more eyes on cuts leaves the condition out.
+ */
 export const approvalFactSchema = z.enum(['increase_bps']);
 export type ApprovalFacts = Partial<Record<z.infer<typeof approvalFactSchema>, number>>;
 
@@ -87,7 +91,8 @@ export const approvalStepSchema = z.object({
   /** Null until it is the step's turn. */
   assignee: personSchema.nullable(),
   decidedAt: z.iso.datetime().nullable(),
-  comment: z.string().nullable(),
+  /** Left out for an approver whose part is over, unless they wrote it. */
+  comment: z.string().nullable().optional(),
 });
 export type ApprovalStepDetails = z.infer<typeof approvalStepSchema>;
 

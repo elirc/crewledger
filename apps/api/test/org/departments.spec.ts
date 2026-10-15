@@ -265,7 +265,7 @@ describe('departments', () => {
         }),
       );
       const cold = await t.make.department(companyId, { parentId: warehouse.id });
-      for (const parentId of [warehouse.id, cold.id]) {
+      for (const parentId of [warehouse.id, cold.id, cold.id.toUpperCase()]) {
         const res = await both.post(url(finance.id, '/move')).send({ parentId }).expect(403);
         expect(res.body.code).toBe('own_departments');
       }

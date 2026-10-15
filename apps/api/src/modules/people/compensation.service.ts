@@ -14,6 +14,7 @@ import {
   daysOf,
   lockEmployment,
   pay,
+  withinEmployment,
   type PayFact,
   type Whose,
 } from './dated-change';
@@ -171,8 +172,8 @@ function describe(row: PayFact, currency: string): Compensation {
 }
 
 /** Later records with the same pay are fine, because nothing is lost with them. */
-async function assertNoLaterPay(tx: Db, whose: Whose, days: DayRange, terms: PayTerms) {
-  await lockEmployment(tx, whose);
+async function assertNoLaterPay(tx: Db, whose: Whose, change: DayRange, terms: PayTerms) {
+  const days = withinEmployment(await lockEmployment(tx, whose), change);
   const later = (await pay(tx).rows(whose)).find((row) => {
     const { from } = daysOf(row);
     const replaced = from > days.from && (days.to === null || from < days.to);

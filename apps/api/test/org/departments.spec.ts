@@ -169,6 +169,7 @@ describe('departments', () => {
     it('is not given to an HR partner at the same moment', async () => {
       const petra = await t.make.user(companyId);
       const res = await overtakenBy(
+        t.prisma,
         async (tx) => {
           // Archiving takes this lock. The update alone takes a weaker one, which nobody waits for.
           await tx.$queryRaw`

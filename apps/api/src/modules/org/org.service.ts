@@ -232,13 +232,10 @@ export class OrgService {
    */
   async ownDepartments(tx: Db, actor: UserActor, tree?: TreeRow[]): Promise<Set<string>> {
     const { companyId, userId } = actor;
-    const assigned = await tx.hrPartnerDepartment.findMany({
-      where: { companyId, userId },
-      select: { departmentId: true },
-    });
+    const assigned = (await this.partnerDepartments(tx, companyId, [userId])).get(userId) ?? [];
     if (assigned.length === 0) return new Set();
     const rows = tree ?? (await readTree(tx, companyId));
-    return new Set(assigned.flatMap((row) => [...withDescendants(rows, row.departmentId)]));
+    return new Set(assigned.flatMap((id) => [...withDescendants(rows, id)]));
   }
 
   /** The department itself and everything below it. */

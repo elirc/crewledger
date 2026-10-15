@@ -17,7 +17,11 @@ export const problemSchema = z.object({
 });
 export type Problem = z.infer<typeof problemSchema>;
 
-export const idSchema = z.uuid();
+/**
+ * In small letters, the way PostgreSQL writes them. Capitals are valid in a UUID, and code that
+ * compares two IDs would take the same one for another.
+ */
+export const idSchema = z.uuid().toLowerCase();
 
 /** A calendar day, see ADR 3. PostgreSQL has no year zero, so a typo stops here. */
 export const daySchema = z.iso

@@ -164,8 +164,10 @@ describe('changes to job and manager', () => {
       const both = await withRoles(['company_admin', 'hr_partner'], {
         hrDepartmentIds: [finance.id],
       });
-      const res = await changeJob(both, { departmentId: finance.id }).expect(403);
-      expect(res.body.code).toBe('own_departments');
+      for (const departmentId of [finance.id, finance.id.toUpperCase()]) {
+        const res = await changeJob(both, { departmentId }).expect(403);
+        expect(res.body.code).toBe('own_departments');
+      }
       await changeJob(both, { departmentId: ops.id }).expect(200);
       await changeJob(admin, { departmentId: finance.id }).expect(200);
     });

@@ -91,7 +91,6 @@ export const compensationSchema = z.object({
   /** For a whole year when salaried, for one hour otherwise. */
   rate: moneySchema,
   overtimeEligible: z.boolean(),
-  reason: z.string(),
 });
 export type Compensation = z.infer<typeof compensationSchema>;
 

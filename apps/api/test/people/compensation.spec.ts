@@ -1,4 +1,4 @@
-import { toDay, type Day } from '@crewledger/dates';
+import { toDate, toDay, type Day } from '@crewledger/dates';
 import type { Employee } from '@crewledger/db';
 import { CompensationService, type PayChange } from '../../src/modules/people';
 import { Clock } from '../../src/platform/clock';
@@ -102,7 +102,7 @@ describe('pay over time', () => {
       await change(5_100_000, '2026-06-01');
       await change(5_200_000, '2026-08-01');
       const before = await currentRows();
-      await change(6_000_000, '2026-04-01', '2026-07-01');
+      await change(6_000_000, '2026-04-01', '2026-07-01', { replacesLaterPay: true });
       expect(await current()).toEqual([
         [48_000, '2026-01-05', '2026-03-01'],
         [49_000, '2026-03-01', '2026-04-01'],
@@ -140,6 +140,27 @@ describe('pay over time', () => {
       await change(5_000_000, '2026-05-01', '2026-06-01');
       expect(await everyRow()).toEqual(rows);
       expect(await events()).toEqual(announced);
+    });
+
+    it('does not replace a later one unless it says so, also when it is applied again', async () => {
+      const november = () => change(5_200_000, '2026-11-01');
+      await november();
+      await change(5_500_000, '2027-01-01');
+      const both = [
+        [48_000, '2026-01-05', '2026-11-01'],
+        [52_000, '2026-11-01', '2027-01-01'],
+        [55_000, '2027-01-01', null],
+      ];
+      await expect(november()).rejects.toMatchObject({ code: 'later_pay' });
+      expect(await current()).toEqual(both);
+      // Up to the later one there is nothing to lose.
+      await change(5_200_000, '2026-11-01', '2027-01-01');
+      expect(await current()).toEqual(both);
+      await change(5_200_000, '2026-11-01', null, { replacesLaterPay: true });
+      expect(await current()).toEqual([
+        [48_000, '2026-01-05', '2026-11-01'],
+        [52_000, '2026-11-01', null],
+      ]);
     });
 
     it('keeps to the days of the employment', async () => {
@@ -234,6 +255,29 @@ describe('pay over time', () => {
           amountMinor: 1_875,
           overtimeEligible: true,
         },
+      ]);
+    });
+
+    it('stop with the employment, even when a record does not', async () => {
+      await t.prisma.employee.update({
+        where: { id: dana.id },
+        data: { endDate: toDate('2026-10-20') },
+      });
+      expect(await of(dana.id)).toEqual([
+        { from: '2026-10-01', to: '2026-10-20', amountMinor: 4_800_000, ...salaried },
+      ]);
+    });
+
+    it('are not split where only the reason is different', async () => {
+      await change(4_800_000, '2026-10-20', null, { reason: 'Moved to another team' });
+      expect(await current()).toHaveLength(2);
+      expect(await of(dana.id)).toEqual([
+        { from: '2026-10-01', to: '2026-11-01', amountMinor: 4_800_000, ...salaried },
+      ]);
+      await change(4_800_000, '2026-10-26', null, { overtimeEligible: true });
+      expect((await of(dana.id))!.map((segment) => segment.from)).toEqual([
+        '2026-10-01',
+        '2026-10-26',
       ]);
     });
 

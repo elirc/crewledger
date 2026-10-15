@@ -92,7 +92,6 @@ describe('employee history', () => {
           payType: 'salaried',
           rate: { amountMinor: 3_350_000, currency: 'EUR' },
           overtimeEligible: false,
-          reason: '',
         },
       });
       const after = await client.get(url('as-of')).query({ day: '2025-09-15' }).expect(200);
@@ -104,7 +103,7 @@ describe('employee history', () => {
           weeklyMinutes: 1_920,
         },
         manager: { name: 'Owen Castellan' },
-        compensation: { rate: { amountMinor: 3_600_000, currency: 'EUR' }, reason: 'Promotion' },
+        compensation: { rate: { amountMinor: 3_600_000, currency: 'EUR' } },
       });
     });
 
@@ -190,6 +189,7 @@ describe('employee history', () => {
         effectiveFrom: '2025-06-01',
         effectiveTo: null,
       });
+      expect(JSON.stringify(pay)).not.toContain('Promotion');
       await client.get(url('history')).query({ kind: 'address' }).expect(422);
     });
 

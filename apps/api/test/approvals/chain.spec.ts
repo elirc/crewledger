@@ -50,6 +50,14 @@ describe('who is asked', () => {
     expect(await asked()).toEqual(['Yusuf', 'Greta']);
   });
 
+  it('is never someone else than a payroll admin for a payroll run', async () => {
+    const run = () => ask(t, f.greta, undefined, { subjectType: 'payroll_run' });
+    await expect(run()).rejects.toMatchObject({ status: 409, code: 'no_approver' });
+    await f.person('Yusuf', f.marta, { roles: ['payroll_admin'] });
+    await run();
+    expect(await asked()).toEqual(['Yusuf']);
+  });
+
   it('is who the company chose, as long as its policy is active', async () => {
     const steps = [{ kind: 'managers_manager' }, { kind: 'company_admin' }];
     await policy('leave_request', steps);
@@ -89,6 +97,46 @@ describe('who is asked', () => {
     await policy('compensation_change', [{ kind: 'payroll_admin' }]);
     await ask(t, f.sol, f.greta, { subjectType: 'compensation_change' });
     expect(await asked()).toEqual(['Marta']);
+  });
+
+  it('is a different person for every step', async () => {
+    await policy('compensation_change', [{ kind: 'line_manager' }, { kind: 'managers_manager' }]);
+    await ask(t, f.hana, f.petra, { subjectType: 'compensation_change' });
+    expect(await asked()).toEqual(['Owen']);
+    await decide(f.owen, await stepFor(f.owen)).expect(204);
+    expect(await asked()).toEqual(['Marta']);
+  });
+
+  it('is someone else for the second step when one person has both roles', async () => {
+    const { user } = f.greta;
+    const { departmentId } = await t.prisma.hrPartnerDepartment.findFirstOrThrow();
+    await t.prisma.userRole.deleteMany({ where: { role: 'hr_partner' } });
+    await t.prisma.userRole.create({ data: { userId: user.id, role: 'hr_partner' } });
+    await t.prisma.hrPartnerDepartment.create({
+      data: { companyId: f.companyId, userId: user.id, departmentId },
+    });
+    await ask(t, f.hana, f.petra, { subjectType: 'compensation_change' });
+    expect(await asked()).toEqual(['Greta']);
+    await decide(f.greta, await stepFor(f.greta)).expect(204);
+    expect(await asked()).toEqual(['Owen']);
+  });
+
+  it('is nobody when everyone who is left has approved it already', async () => {
+    await policy('leave_request', [{ kind: 'line_manager' }, { kind: 'company_admin' }]);
+    await t.prisma.managerAssignment.updateMany({
+      where: { employeeId: f.ines.employee.id },
+      data: { supersededAt: new Date() },
+    });
+    const nina = await f.person('Nina', f.ines);
+    await leave(nina);
+    const step = await stepFor(f.ines);
+    const res = await decide(f.ines, step).expect(409);
+    expect(res.body.code).toBe('no_approver');
+    expect(await stepFor(f.ines)).toBe(step);
+
+    await f.person('Dele', undefined, { roles: ['company_admin'] });
+    await decide(f.ines, step).expect(204);
+    expect(await asked()).toEqual(['Dele']);
   });
 
   it('is a company admin when there is no manager', async () => {

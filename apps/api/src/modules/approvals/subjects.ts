@@ -1,0 +1,36 @@
+import type {
+  ApprovalPolicyStep,
+  ApprovalStepKind,
+  ApprovalSubjectType,
+} from '@crewledger/contracts';
+import type { AssignedRole } from '@crewledger/db';
+
+interface Requirement {
+  /** Someone with this role has to agree, on the day they decide, and nobody can stand in. */
+  kind: Extract<ApprovalStepKind, AssignedRole>;
+  message: string;
+}
+
+interface SubjectRules {
+  /** For companies that did not choose their own. */
+  defaultSteps: ApprovalPolicyStep[];
+  required?: Requirement;
+}
+
+/** All that approvals knows about what it is approving. */
+const SUBJECTS: Record<ApprovalSubjectType, SubjectRules> = {
+  compensation_change: { defaultSteps: [{ kind: 'hr_partner' }, { kind: 'payroll_admin' }] },
+  leave_request: { defaultSteps: [{ kind: 'line_manager' }] },
+  payroll_run: {
+    defaultSteps: [{ kind: 'payroll_admin' }],
+    // The requester is never asked, so this is always a second one. See ADR 5.
+    required: {
+      kind: 'payroll_admin',
+      message: 'A payroll run needs the approval of a second payroll admin',
+    },
+  },
+  timesheet: { defaultSteps: [{ kind: 'line_manager' }] },
+};
+
+/** `subject_type` is text in the database, and only `start` writes it. */
+export const rulesFor = (subjectType: string) => SUBJECTS[subjectType as ApprovalSubjectType];

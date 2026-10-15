@@ -64,6 +64,22 @@ describe('approval policies', () => {
     expect(res.body).toMatchObject({ active: false, steps: defaultSteps });
   });
 
+  it('always keep a payroll admin for payroll runs', async () => {
+    const save = (chain: object[]) =>
+      f.ines.client
+        .put('/api/app/approval-policies/payroll_run')
+        .send({ active: true, steps: chain });
+    const when = { fact: 'increase_bps', above: 0 };
+    for (const chain of [
+      [{ kind: 'line_manager' }],
+      [{ kind: 'line_manager' }, { kind: 'payroll_admin', when }],
+    ]) {
+      const res = await save(chain).expect(422);
+      expect(res.body).toMatchObject({ code: 'step_required', errors: [{ path: 'steps' }] });
+    }
+    await save([{ kind: 'line_manager' }, { kind: 'payroll_admin' }]).expect(200);
+  });
+
   it('are refused when some requests would have no approver, or for an unknown subject', async () => {
     await f.ines.client
       .put(url)

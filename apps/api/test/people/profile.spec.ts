@@ -178,6 +178,29 @@ describe('employee profile', () => {
       for (const body of bodies) await client.patch(own).send(body).expect(422);
     });
 
+    it('are in the audit log with the names of the fields and not what is in them', async () => {
+      const user = await t.make.user(companyId, { employee: petra });
+      const client = await t.as(user);
+      const change = { phone: '555 0100', address: '2 Test Lane', personalEmail: null };
+      await client.patch(own).send(change).expect(200);
+      // The same again changes nothing.
+      await client.patch(own).send(change).expect(200);
+      const partner = await withRole('hr_partner', warehouse.id);
+      await partner.patch(url()).send({ phone: '555 0199' }).expect(200);
+
+      const entries = await t.prisma.auditEntry.findMany({ orderBy: { id: 'asc' } });
+      const updated = {
+        companyId,
+        action: 'employee.contact_updated',
+        targetType: 'employee',
+        targetId: petra.id,
+      };
+      expect(entries).toMatchObject([
+        { ...updated, actorId: user.id, details: { fields: ['personalEmail', 'address'] } },
+        { ...updated, details: { fields: ['phone'] } },
+      ]);
+    });
+
     it('need an employee record to be your own', async () => {
       const admin = await withRole('company_admin');
       await admin.patch(own).send({ phone: null }).expect(404);

@@ -15,6 +15,7 @@ import type { UserActor } from '../../platform/actor';
 import { describingDay, employedOn } from '../../platform/history';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
+import { AuditService } from '../audit';
 import { OrgService } from '../org';
 import type { JobFact } from './dated-change';
 
@@ -35,12 +36,15 @@ const summaryFields = {
   endDate: true,
 } as const;
 
+const contactFields = ['phone', 'personalEmail', 'address'] as const;
+
 @Injectable()
 export class PeopleService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly org: OrgService,
+    private readonly audit: AuditService,
   ) {}
 
   async directory(actor: UserActor, query: EmployeeListQuery): Promise<EmployeePage> {
@@ -127,11 +131,27 @@ export class PeopleService {
     return this.saveContact(actor, actor.employeeId, contact);
   }
 
+  /** The audit log gets the names of the fields only, because company admins read it. */
   private async saveContact(actor: UserActor, id: string, contact: ContactDetails) {
+    const { companyId } = actor;
     const { phone, personalEmail, address } = contact;
-    await this.prisma.client.employee.update({
-      where: { companyId_id: { companyId: actor.companyId, id } },
-      data: { phone, personalEmail, address },
+    const where = { companyId_id: { companyId, id } };
+    await this.prisma.transaction(async (tx) => {
+      // The person and HR may save at once, and each entry has to say what that change did.
+      await tx.$queryRaw`
+        SELECT 1 FROM employees
+        WHERE company_id = ${companyId}::uuid AND id = ${id}::uuid FOR NO KEY UPDATE`;
+      const before = await tx.employee.findUniqueOrThrow({
+        where,
+        select: { id: true, phone: true, personalEmail: true, address: true },
+      });
+      const fields = contactFields.filter(
+        (field) => contact[field] !== undefined && contact[field] !== before[field],
+      );
+      if (fields.length === 0) return;
+      await tx.employee.update({ where, data: { phone, personalEmail, address } });
+      const target = { type: 'employee', id: before.id, companyId };
+      await this.audit.record(tx, actor, 'employee.contact_updated', target, { fields });
     });
     return this.profile(actor, id);
   }

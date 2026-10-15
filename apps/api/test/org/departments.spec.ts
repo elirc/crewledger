@@ -127,6 +127,22 @@ describe('departments', () => {
     expect(await tree()).toEqual(['Finance', ['Operations', ['Warehouse']]]);
   });
 
+  it('leave an entry in the audit log when they move, and only then', async () => {
+    const move = (parentId: string | null) =>
+      admin.post(url(finance.id, '/move')).send({ parentId }).expect(200);
+    await move(warehouse.id);
+    await move(warehouse.id);
+    await move(null);
+    await admin.post(url(ops.id, '/move')).send({ parentId: warehouse.id }).expect(409);
+
+    const entries = await t.prisma.auditEntry.findMany({ orderBy: { id: 'asc' } });
+    const moved = { companyId, action: 'department.moved', targetId: finance.id };
+    expect(entries).toMatchObject([
+      { ...moved, details: { from: null, to: warehouse.id } },
+      { ...moved, details: { from: warehouse.id, to: null } },
+    ]);
+  });
+
   it('cannot be moved into themselves or below themselves', async () => {
     const cold = await t.make.department(companyId, { parentId: warehouse.id });
     for (const parentId of [ops.id, warehouse.id, cold.id]) {

@@ -56,10 +56,12 @@ flowchart BT
   identity --> audit
   audit --> platform
   org --> companies
+  org --> audit
   people --> org
   people --> companies
   people --> audit
   people --> identity
+  people --> audit
   approvals --> companies
   approvals --> audit
   people --> approvals

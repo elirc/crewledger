@@ -39,7 +39,7 @@ A cell says **whose** records the role may act on.
 - `employee.read_national_id` shows the whole number. Someone who has only
   `employee.read_private` sees the last four characters.
 - `contact_details.update` is for people's own contact details. HR changes them with
-  `employee.update`.
+  `employee.update`. The audit log says which fields changed, and not what was in them.
 - Everyone can see which types of leave there are and how much a year of each is. Changing them
   needs `leave_policy.update`. A company admin sets the rules and sees nobody's balance.
 - `pay_details.update` lets employees choose their pension rate. The levy category is set by a
@@ -152,6 +152,7 @@ A company admin sees nobody's pay, and also manages things that could open it. S
 - **Departments.** Nobody can move a department into the ones they look after as an HR
   partner, unless they look after that department already. Nobody can change which departments
   they are assigned to. Both hold for a company admin too. Someone else has to do it.
+  Every move is audited.
 - **Jobs.** The same goes for moving one person into those departments. For this rule and the
   one about reporting lines, every day of the change counts, also a day in the past or one for
   which something else is planned. Hiring into your own departments is allowed, because nobody

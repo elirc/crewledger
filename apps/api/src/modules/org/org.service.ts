@@ -13,6 +13,7 @@ import type { UserActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
+import { AuditService } from '../audit';
 
 const departmentFields = { id: true, parentId: true, code: true, name: true } as const;
 const positionFields = { id: true, code: true, title: true } as const;
@@ -23,6 +24,7 @@ export class OrgService {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly clock: Clock,
+    private readonly audit: AuditService,
   ) {}
 
   async departmentTree(actor: UserActor): Promise<DepartmentNode[]> {
@@ -74,7 +76,8 @@ export class OrgService {
    * assigned to stays where it is, because its place is up to whoever looks after the parent.
    *
    * Looking after a department opens the pay of the people in it. So nobody moves one into
-   * their own, even with the `company` scope. Someone else has to do that.
+   * their own, even with the `company` scope. Someone else has to do that. Every move is in the
+   * audit log for the same reason.
    */
   async moveDepartment(actor: UserActor, id: string, parentId: string | null): Promise<Department> {
     const { companyId } = actor;
@@ -110,11 +113,21 @@ export class OrgService {
           'A department cannot be moved into itself or into a department below it',
         );
       }
-      return tx.department.update({
+      const moved = await tx.department.update({
         where: { companyId_id: { companyId, id } },
         data: { parentId },
         select: departmentFields,
       });
+      if (moved.parentId !== department.parentId) {
+        await this.audit.record(
+          tx,
+          actor,
+          'department.moved',
+          { type: 'department', id: moved.id, companyId },
+          { from: department.parentId, to: moved.parentId },
+        );
+      }
+      return moved;
     });
   }
 

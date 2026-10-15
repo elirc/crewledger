@@ -1,28 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import type { ApprovalStepKind } from '@crewledger/contracts';
 import type { Day } from '@crewledger/dates';
-import type { Db } from '@crewledger/db';
+import type { ApprovalRequest, Db } from '@crewledger/db';
 import { DirectoryService, type Colleague } from '../../platform/directory.service';
 import { AppError } from '../../platform/problem';
 import { isOwn, type Parties } from './own-request';
+import { rulesFor } from './subjects';
+
+type Request = Parties & Pick<ApprovalRequest, 'id' | 'companyId' | 'subjectType'>;
 
 @Injectable()
 export class AssigneeFinder {
   constructor(private readonly directory: DirectoryService) {}
 
   /**
-   * Picks one person for a step. Nobody gets a request of their own. When that leaves nobody
-   * of the right kind, it goes to the nearest manager above, and then to a company admin.
+   * Picks one person for a step. Nobody gets a request of their own, and nobody gets the same
+   * request twice, because two steps are meant to be two people. When that leaves nobody of
+   * the right kind, it goes to the nearest manager above, and then to a company admin.
    */
-  async find(
-    db: Db,
-    companyId: string,
-    request: Parties,
-    kind: ApprovalStepKind,
-    today: Day,
-  ): Promise<Colleague> {
+  async find(db: Db, request: Request, kind: ApprovalStepKind, today: Day): Promise<Colleague> {
+    const { companyId } = request;
+    const approvers = await this.approversOf(db, request);
     const others = <T extends Colleague>(people: T[]) =>
-      people.filter((person) => !isOwn(request, person));
+      people.filter((person) => !isOwn(request, person) && !approvers.has(person.userId));
 
     const employeeId = await this.subjectOf(db, companyId, request);
     const line = employeeId
@@ -36,6 +36,8 @@ export class AssigneeFinder {
     } else {
       const holders = others(await this.holders(db, companyId, employeeId, kind, today));
       if (holders.length > 0) return leastBusy(db, companyId, holders);
+      const { required } = rulesFor(request.subjectType);
+      if (required?.kind === kind) throw AppError.conflict('no_approver', required.message);
       if (line[0]) return line[0];
     }
 
@@ -45,6 +47,14 @@ export class AssigneeFinder {
       'no_approver',
       'There is nobody left who may approve this. The company needs another company admin',
     );
+  }
+
+  private async approversOf(db: Db, { id, companyId }: Request): Promise<Set<string | null>> {
+    const steps = await db.approvalStep.findMany({
+      where: { companyId, requestId: id, status: 'approved' },
+      select: { assigneeId: true },
+    });
+    return new Set(steps.map((step) => step.assigneeId));
   }
 
   /** Whose manager and department count: the person it is about, or else who asks. */

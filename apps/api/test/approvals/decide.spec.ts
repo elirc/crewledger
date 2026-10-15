@@ -126,6 +126,18 @@ describe('approvals', () => {
     expect((await boxOf(f.sol, 'waiting')).items).toEqual([]);
   });
 
+  it('of a payroll run need the role on the day they are decided', async () => {
+    const yusuf = await f.person('Yusuf', f.marta, { roles: ['payroll_admin'] });
+    const { subjectType, subjectId } = await ask(t, yusuf, undefined, {
+      subjectType: 'payroll_run',
+    });
+    const step = await stepFor(f.greta);
+    await t.prisma.userRole.deleteMany({ where: { userId: f.greta.user.id } });
+    await decide(f.greta, step).expect(403);
+    const greta = await actorOf(t, f.greta);
+    expect(await approvals.isWaitingFor(greta, subjectType, subjectId)).toBe(false);
+  });
+
   it('are decided once, also when two answers arrive together', async () => {
     await raise();
     const step = await stepFor(f.sol);

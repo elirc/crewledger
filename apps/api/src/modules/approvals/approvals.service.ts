@@ -4,6 +4,7 @@ import type {
   ApprovalFacts,
   ApprovalPage,
   ApprovalQuery,
+  ApprovalStepKind,
   ApprovalSubjectType,
   DecideApproval,
 } from '@crewledger/contracts';
@@ -18,6 +19,7 @@ import { AppError } from '../../platform/problem';
 import { ApprovalPoliciesService } from './approval-policies.service';
 import { AssigneeFinder } from './assignee-finder';
 import { isOwn } from './own-request';
+import { rulesFor } from './subjects';
 
 export interface NewApproval {
   subjectType: ApprovalSubjectType;
@@ -109,7 +111,7 @@ export class ApprovalsService {
     await this.prisma.transaction(async (tx) => {
       const step = await lockStep(tx, companyId, stepId);
       if (!step) throw AppError.notFound('The approval step');
-      if (step.assigneeId !== userId || !(await this.isUsable(tx, actor))) {
+      if (step.assigneeId !== userId || !(await this.mayDecide(tx, actor, step))) {
         throw AppError.forbidden();
       }
       if (isOwn(step.request, { userId, employeeId: actor.employeeId ?? null })) {
@@ -153,15 +155,17 @@ export class ApprovalsService {
     subjectId: string,
   ): Promise<boolean> {
     const { companyId, userId } = actor;
-    const steps = await this.prisma.client.approvalStep.count({
+    const db = this.prisma.client;
+    const step = await db.approvalStep.findFirst({
       where: {
         companyId,
         assigneeId: userId,
         status: 'waiting',
         request: { subjectType, subjectId },
       },
+      include: { request: true },
     });
-    return steps > 0 && this.isUsable(this.prisma.client, actor);
+    return step !== null && this.mayDecide(db, actor, step);
   }
 
   /** The longest waiting first, and otherwise the newest first. */
@@ -253,7 +257,7 @@ export class ApprovalsService {
       orderBy: { position: 'asc' },
     });
     if (!next) return false;
-    const { userId } = await this.assignees.find(tx, companyId, request, next.kind, today);
+    const { userId } = await this.assignees.find(tx, request, next.kind, today);
     await tx.approvalStep.update({
       where: { id: next.id },
       data: { status: 'waiting', assigneeId: userId, activatedAt: this.clock.now() },
@@ -277,6 +281,20 @@ export class ApprovalsService {
       where: { requestId, status: { in: ['upcoming', 'waiting'] } },
       data: { status: 'skipped' },
     });
+  }
+
+  /**
+   * Having been asked is enough, even when someone has a different job by now. Only a role that
+   * the subject insists on has to be there on the day of the decision too.
+   */
+  private async mayDecide(
+    db: Db,
+    actor: UserActor,
+    step: { kind: ApprovalStepKind; request: ApprovalRequest },
+  ): Promise<boolean> {
+    const { required } = rulesFor(step.request.subjectType);
+    if (required?.kind === step.kind && !actor.roles.includes(required.kind)) return false;
+    return this.isUsable(db, actor);
   }
 
   private isUsable(db: Db, { companyId, userId, today }: UserActor): Promise<boolean> {

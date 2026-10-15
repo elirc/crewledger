@@ -11,7 +11,8 @@ import type { Db } from '@crewledger/db';
 import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
 import { PrismaService } from '../../platform/prisma.service';
-import { DEFAULT_CHAINS } from './default-chains';
+import { AppError } from '../../platform/problem';
+import { rulesFor } from './subjects';
 
 const stepsSchema = approvalPolicyStepSchema.array();
 
@@ -25,7 +26,7 @@ export class ApprovalPoliciesService {
   async read(actor: UserActor, subjectType: ApprovalSubjectType): Promise<ApprovalPolicyDetails> {
     this.access.assertCompany(actor, 'approval_policy.update');
     const own = await this.find(this.prisma.client, actor.companyId, subjectType);
-    const defaultSteps = DEFAULT_CHAINS[subjectType];
+    const { defaultSteps } = rulesFor(subjectType);
     return {
       subjectType,
       active: own?.active ?? false,
@@ -41,6 +42,11 @@ export class ApprovalPoliciesService {
     { active, steps }: SaveApprovalPolicy,
   ): Promise<ApprovalPolicyDetails> {
     this.access.assertCompany(actor, 'approval_policy.update');
+    const { required, defaultSteps } = rulesFor(subjectType);
+    if (required && !steps.some(({ kind, when }) => kind === required.kind && !when)) {
+      const { message } = required;
+      throw AppError.invalid('step_required', message, [{ path: 'steps', message }]);
+    }
     const { companyId } = actor;
     await this.prisma.transaction(async (tx) => {
       const { id } = await tx.approvalPolicy.upsert({
@@ -60,7 +66,7 @@ export class ApprovalPoliciesService {
         },
       });
     });
-    return { subjectType, active, steps, defaultSteps: DEFAULT_CHAINS[subjectType] };
+    return { subjectType, active, steps, defaultSteps };
   }
 
   /** The steps that a new request has to pass, in order. There is always at least one. */
@@ -71,7 +77,7 @@ export class ApprovalPoliciesService {
     facts: ApprovalFacts,
   ): Promise<ApprovalPolicyStep[]> {
     const own = await this.find(tx, companyId, subjectType);
-    const steps = own?.active ? own.steps : DEFAULT_CHAINS[subjectType];
+    const steps = own?.active ? own.steps : rulesFor(subjectType).defaultSteps;
     return steps.filter(({ when }) => {
       if (!when) return true;
       // One approval too many does less harm than one too few.

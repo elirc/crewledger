@@ -1,13 +1,22 @@
 import { Injectable } from '@nestjs/common';
 import type { Compensation } from '@crewledger/contracts';
-import { intersect, toDate, type Day, type DayRange } from '@crewledger/dates';
+import { intersect, toDate, toDay, type Day, type DayRange } from '@crewledger/dates';
 import type { Db, PayType } from '@crewledger/db';
 import { Clock } from '../../platform/clock';
 import { Outbox } from '../../platform/events';
-import { inForceOn } from '../../platform/history';
+import { employedOn, inForceOn } from '../../platform/history';
 import { PrismaService } from '../../platform/prisma.service';
+import { AppError } from '../../platform/problem';
 import { CompaniesService } from '../companies';
-import { changeHistory, datesOf, daysOf, pay, type PayFact, type Whose } from './dated-change';
+import {
+  changeHistory,
+  datesOf,
+  daysOf,
+  lockEmployment,
+  pay,
+  type PayFact,
+  type Whose,
+} from './dated-change';
 
 export interface PayTerms {
   payType: PayType;
@@ -18,8 +27,11 @@ export interface PayTerms {
 
 export interface PayChange extends PayTerms, Whose {
   effectiveFrom: Day;
-  /** Null means from then on, and replaces later changes that were entered before. */
+  /** Null means from then on. */
   effectiveTo: Day | null;
+  /** Say so when other pay that starts on one of the later days has to go. */
+  replacesLaterPay?: boolean;
+  /** For HR and payroll. The person and their managers do not get to read it. */
   reason: string;
   /** The user who asked for it. */
   recordedBy: string | null;
@@ -44,14 +56,25 @@ export class CompensationService {
     private readonly companies: CompaniesService,
   ) {}
 
-  /** For a change that has been approved. Nobody should be able to reach this without that. */
+  /**
+   * For a change that has been approved. Nobody should be able to reach this without that.
+   *
+   * Mark the approved change as applied in the same transaction, and check that first. Events
+   * arrive more than once, and in any order. This method cannot tell a repeat from a new
+   * decision to go back to an earlier amount, so it would undo what came in between.
+   *
+   * Refuses with `later_pay` when it would replace pay that starts later, for example because
+   * two raises are applied in the wrong order.
+   */
   async recordChange(tx: Db, change: PayChange): Promise<void> {
     const { companyId, employeeId, effectiveFrom, effectiveTo, recordedBy } = change;
     const { payType, amountMinor, overtimeEligible, reason } = change;
+    const whose = { companyId, employeeId };
+    const days = { from: effectiveFrom, to: effectiveTo };
+    if (!change.replacesLaterPay) await assertNoLaterPay(tx, whose, days, change);
     const changed = await changeHistory(tx, this.clock, pay(tx), {
-      companyId,
-      employeeId,
-      days: { from: effectiveFrom, to: effectiveTo },
+      ...whose,
+      days,
       fact: {
         payType,
         annualSalaryMinor: payType === 'salaried' ? amountMinor : null,
@@ -70,10 +93,9 @@ export class CompensationService {
   }
 
   /**
-   * How a period is split for payroll, by employee and oldest first. A new segment starts
-   * wherever a record starts, also when the amount stays the same, because the payroll
-   * specification says so. Days without pay are in no segment, and someone without any has an
-   * empty list.
+   * How a period is split for payroll, by employee and oldest first. A new segment starts only
+   * where the pay is different, because each one is rounded. Days without pay or outside the
+   * employment are in no segment, and someone without any has an empty list.
    */
   async ratesBetween(
     companyId: string,
@@ -91,13 +113,22 @@ export class CompensationService {
         OR: [{ effectiveTo: null }, { effectiveTo: { gt: toDate(from) } }],
       },
       orderBy: { effectiveFrom: 'asc' },
+      include: { employee: { select: { startDate: true, endDate: true } } },
     });
-    const period: DayRange = { from, to };
     const segments = new Map<string, PaySegment[]>(employeeIds.map((id) => [id, []]));
-    for (const row of rows) {
-      const days = intersect(daysOf(row), period);
-      if (days)
-        segments.get(row.employeeId)!.push({ from: days.from, to: days.to!, ...terms(row) });
+    for (const { employee, ...row } of rows) {
+      const employed = intersect(
+        { from: toDay(employee.startDate), to: employee.endDate && toDay(employee.endDate) },
+        { from, to },
+      );
+      const days = employed && intersect(daysOf(row), employed);
+      if (!days) continue;
+      const own = segments.get(row.employeeId)!;
+      const next = { from: days.from, to: days.to!, ...termsOf(row) };
+      const last = own.at(-1);
+      if (last?.to === next.from && samePay(last, next))
+        own[own.length - 1] = { ...last, to: next.to };
+      else own.push(next);
     }
     return segments;
   }
@@ -105,31 +136,51 @@ export class CompensationService {
   /** Null when the person had no pay on that day. */
   async payOn(companyId: string, employeeId: string, day: Day): Promise<Compensation | null> {
     const row = await this.prisma.client.compensationRecord.findFirst({
-      where: { companyId, employeeId, ...inForceOn(day) },
+      where: { companyId, employeeId, employee: employedOn(day), ...inForceOn(day) },
     });
-    return row && this.describe(row, await this.currencyOf(companyId));
+    return row && describe(row, await this.currencyOf(companyId));
   }
 
   /** The current version of history, oldest first. */
   async records(whose: Whose) {
     const rows = await pay(this.prisma.client).rows(whose);
     const currency = await this.currencyOf(whose.companyId);
-    return rows.map((row) => ({ ...this.describe(row, currency), ...datesOf(row) }));
+    return rows.map((row) => ({ ...describe(row, currency), ...datesOf(row) }));
   }
 
   private async currencyOf(companyId: string): Promise<string> {
     return (await this.companies.details(companyId)).currency;
   }
-
-  private describe(row: PayFact, currency: string): Compensation {
-    const { payType, amountMinor, overtimeEligible } = terms(row);
-    return { payType, rate: { amountMinor, currency }, overtimeEligible, reason: row.reason };
-  }
 }
 
 /** The database makes sure that exactly one of the two amounts is there. */
-const terms = (row: PayFact): PayTerms => ({
+const termsOf = (row: PayFact): PayTerms => ({
   payType: row.payType,
   amountMinor: (row.annualSalaryMinor ?? row.hourlyRateMinor)!,
   overtimeEligible: row.overtimeEligible,
 });
+
+const samePay = (a: PayTerms, b: PayTerms) =>
+  a.payType === b.payType &&
+  a.amountMinor === b.amountMinor &&
+  a.overtimeEligible === b.overtimeEligible;
+
+function describe(row: PayFact, currency: string): Compensation {
+  const { payType, amountMinor, overtimeEligible } = termsOf(row);
+  return { payType, rate: { amountMinor, currency }, overtimeEligible };
+}
+
+/** Later records with the same pay are fine, because nothing is lost with them. */
+async function assertNoLaterPay(tx: Db, whose: Whose, days: DayRange, terms: PayTerms) {
+  await lockEmployment(tx, whose);
+  const later = (await pay(tx).rows(whose)).find((row) => {
+    const { from } = daysOf(row);
+    const replaced = from > days.from && (days.to === null || from < days.to);
+    return replaced && !samePay(termsOf(row), terms);
+  });
+  if (!later) return;
+  throw AppError.conflict(
+    'later_pay',
+    `Other pay has been recorded from ${daysOf(later).from} on, and this change would replace it`,
+  );
+}

@@ -168,7 +168,7 @@ export class ApprovalsService {
     return step !== null && this.mayDecide(db, actor, step);
   }
 
-  /** The longest waiting first, and otherwise the newest first. */
+  /** What waits comes in the order it was sent, and everything else with the newest first. */
   async list(actor: UserActor, { box, cursor, limit }: ApprovalQuery): Promise<ApprovalPage> {
     const rows =
       box === 'sent'
@@ -177,7 +177,7 @@ export class ApprovalsService {
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return {
-      items: await this.describe(actor.companyId, page),
+      items: await this.describe(actor, page, box === 'done'),
       nextCursor: rows.length > limit && last ? (last.stepId ?? last.request.id) : null,
     };
   }
@@ -215,9 +215,14 @@ export class ApprovalsService {
     return steps.map((step) => ({ request: step.request, stepId: step.id }));
   }
 
+  /**
+   * A comment can say something about pay, and an approver sees pay only while a request waits
+   * for them. So with `isOver` they get no comments but their own.
+   */
   private async describe(
-    companyId: string,
+    { companyId, userId }: UserActor,
     rows: { request: RequestWithSteps; stepId: string | null }[],
+    isOver: boolean,
   ): Promise<Approval[]> {
     const accounts = await this.directory.accounts(
       this.prisma.client,
@@ -243,7 +248,7 @@ export class ApprovalsService {
         status: step.status,
         assignee: step.assigneeId ? person(step.assigneeId) : null,
         decidedAt: step.decidedAt?.toISOString() ?? null,
-        comment: step.comment,
+        ...(!isOver || step.assigneeId === userId ? { comment: step.comment } : {}),
       })),
       stepId,
     }));

@@ -30,8 +30,8 @@ the rule here, the example and the code in one pull request.
 
 Cut the period wherever employment starts or ends, or the pay changes. Each piece is a
 segment, with one rate. Two compensation records in a row with the same pay type, rate and
-overtime eligibility are one segment, because every segment is rounded. A day belongs to the segment that contains it under the
-[half-open rule](../data-model.md#effective-dating).
+overtime eligibility are one segment, because every segment is rounded. A day belongs to the
+segment that contains it under the [half-open rule](../data-model.md#effective-dating).
 
 ## Step 2: Earnings
 

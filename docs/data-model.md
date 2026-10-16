@@ -194,6 +194,12 @@ differ when a colleague stood in, which `approval_delegations` allows for a rang
 `due_at` is worked out when a step gets its assignee. A job moves overdue steps to someone
 above and clears it, so that a step moves at most once.
 
+### Audit log
+
+`audit_log` is written by `AuditService` only, in the transaction of the change. Company admins
+read `details`, and they may see nobody's pay. So an amount, an ID number, contact details or the
+name of an uploaded file never belong in there. Write the ID or the name of the field instead.
+
 ## Indexes we rely on
 
 | Query | Index |
@@ -203,6 +209,7 @@ above and clears it, so that a step moves at most once.
 | A person's payslips | `payslips (company_id, employee_id, period_start desc)` |
 | Steps waiting for me | `approval_steps (assignee_id, id) where status = 'waiting'` |
 | Overdue steps | `approval_steps (due_at) where status = 'waiting' and due_at is not null` |
+| A company's audit log | `audit_log (company_id, created_at desc)` |
 | Unsent events | `outbox_events (id) where published_at is null` |
 
 ## Expected size

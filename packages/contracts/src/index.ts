@@ -1,4 +1,5 @@
 export * from './approvals';
+export * from './audit';
 export * from './common';
 export * from './companies';
 export * from './identity';

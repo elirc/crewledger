@@ -66,6 +66,9 @@ export class CompensationService {
    *
    * Refuses with `later_pay` when it would replace pay that starts later, for example because
    * two raises are applied in the wrong order.
+   *
+   * That does not help when both start on the same day. So do not apply a change when one that
+   * was approved after it has been applied for this person already.
    */
   async recordChange(tx: Db, change: PayChange): Promise<void> {
     const { companyId, employeeId, effectiveFrom, effectiveTo, recordedBy } = change;

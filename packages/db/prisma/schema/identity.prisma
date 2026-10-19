@@ -20,13 +20,17 @@ model User {
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   disabledAt   DateTime? @map("disabled_at") @db.Timestamptz(3)
 
-  company          Company?              @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  employee         Employee?             @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: Restrict)
-  roles            UserRole[]
-  sessions         Session[]
-  hrDepartments    HrPartnerDepartment[]
-  approvalRequests ApprovalRequest[]
-  approvalSteps    ApprovalStep[]
+  company             Company?              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employee            Employee?             @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: Restrict)
+  roles               UserRole[]
+  sessions            Session[]
+  hrDepartments       HrPartnerDepartment[]
+  approvalRequests    ApprovalRequest[]
+  approvalSteps       ApprovalStep[]        @relation("assignee")
+  approvalDecisions   ApprovalStep[]        @relation("decider")
+  approvalsEscalated  ApprovalStep[]        @relation("previousAssignee")
+  delegationsGiven    ApprovalDelegation[]  @relation("delegator")
+  delegationsReceived ApprovalDelegation[]  @relation("delegate")
 
   @@unique([companyId, id])
   @@unique([companyId, employeeId])

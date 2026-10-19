@@ -160,6 +160,11 @@ An `approval_steps` row gets its assignee when its turn comes, not when the requ
 because people change jobs in between. `approval_policies.steps` is `jsonb`: the steps are
 always read together, and requests that are under way keep the rows they started with.
 
+A decided step names two people: `assignee_id` was asked, and `decided_by` answered. They
+differ when a colleague stood in, which `approval_delegations` allows for a range of days.
+`due_at` is worked out when a step gets its assignee. A job moves overdue steps to someone
+above and clears it, so that a step moves at most once.
+
 ## Indexes we rely on
 
 | Query | Index |
@@ -168,6 +173,7 @@ always read together, and requests that are under way keep the rows they started
 | Direct reports on a day | `manager_assignments (company_id, manager_id, effective_from)` |
 | A person's payslips | `payslips (company_id, employee_id, period_start desc)` |
 | Steps waiting for me | `approval_steps (assignee_id, id) where status = 'waiting'` |
+| Overdue steps | `approval_steps (due_at) where status = 'waiting' and due_at is not null` |
 | Unsent events | `outbox_events (id) where published_at is null` |
 
 ## Expected size

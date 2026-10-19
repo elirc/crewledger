@@ -74,22 +74,55 @@ model ApprovalRequest {
 }
 
 model ApprovalStep {
-  id          String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  companyId   String             @map("company_id") @db.Uuid
-  requestId   String             @map("request_id") @db.Uuid
-  position    Int                @db.SmallInt
-  kind        ApprovalStepKind
-  status      ApprovalStepStatus @default(upcoming)
+  id                 String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId          String             @map("company_id") @db.Uuid
+  requestId          String             @map("request_id") @db.Uuid
+  position           Int                @db.SmallInt
+  kind               ApprovalStepKind
+  status             ApprovalStepStatus @default(upcoming)
   /// Chosen when the step becomes active, because people change jobs while a request waits.
-  assigneeId  String?            @map("assignee_id") @db.Uuid
-  activatedAt DateTime?          @map("activated_at") @db.Timestamptz(3)
-  decidedAt   DateTime?          @map("decided_at") @db.Timestamptz(3)
-  comment     String?
+  assigneeId         String?            @map("assignee_id") @db.Uuid
+  activatedAt        DateTime?          @map("activated_at") @db.Timestamptz(3)
+  decidedAt          DateTime?          @map("decided_at") @db.Timestamptz(3)
+  /// The assignee, or the colleague who stood in for them.
+  decidedBy          String?            @map("decided_by") @db.Uuid
+  comment            String?
+  /// Working hours, copied from the policy. Null when the step waits as long as it takes.
+  escalateAfterHours Int?               @map("escalate_after_hours") @db.SmallInt
+  /// When an undecided step goes to someone above the assignee. Null once that has happened.
+  dueAt              DateTime?          @map("due_at") @db.Timestamptz(3)
+  escalatedAt        DateTime?          @map("escalated_at") @db.Timestamptz(3)
+  /// The assignee before that.
+  escalatedFrom      String?            @map("escalated_from") @db.Uuid
 
-  request  ApprovalRequest @relation(fields: [companyId, requestId], references: [companyId, id])
-  assignee User?           @relation(fields: [companyId, assigneeId], references: [companyId, id], onDelete: Restrict)
+  request          ApprovalRequest @relation(fields: [companyId, requestId], references: [companyId, id])
+  assignee         User?           @relation("assignee", fields: [companyId, assigneeId], references: [companyId, id], onDelete: Restrict)
+  decider          User?           @relation("decider", fields: [companyId, decidedBy], references: [companyId, id], onDelete: Restrict)
+  previousAssignee User?           @relation("previousAssignee", fields: [companyId, escalatedFrom], references: [companyId, id], onDelete: Restrict)
 
   @@unique([requestId, position])
   @@index([companyId, assigneeId, id])
+  @@index([companyId, decidedBy, id])
   @@map("approval_steps")
+}
+
+/// Someone lets a colleague decide in their place, on the days in [effective_from, effective_to).
+model ApprovalDelegation {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  delegatorId   String    @map("delegator_id") @db.Uuid
+  delegateId    String    @map("delegate_id") @db.Uuid
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  effectiveTo   DateTime  @map("effective_to") @db.Date
+  /// Null for every kind of request.
+  subjectType   String?   @map("subject_type")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  delegator User @relation("delegator", fields: [companyId, delegatorId], references: [companyId, id])
+  delegate  User @relation("delegate", fields: [companyId, delegateId], references: [companyId, id])
+
+  @@index([companyId, delegateId, effectiveTo])
+  @@index([companyId, delegatorId, effectiveTo])
+  @@map("approval_delegations")
 }

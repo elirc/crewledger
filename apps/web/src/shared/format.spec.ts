@@ -1,5 +1,6 @@
-import { formatDay, lastDay } from './dates';
-import { formatMoney } from './money';
+import { dayAfter, formatDay, lastDay } from './dates';
+import { formatHours, hoursToType, parseHours } from './hours';
+import { formatMoney, parseMoney } from './money';
 
 describe('days', () => {
   it('are written with the name of the month, and stay the same day everywhere', () => {
@@ -10,6 +11,9 @@ describe('days', () => {
 
   it('end the day before the first one that something is over', () => {
     expect(formatDay(lastDay('2027-01-01'))).toBe('31 Dec 2026');
+    expect(dayAfter('2026-12-31')).toBe('2027-01-01');
+    expect(dayAfter('2028-02-28')).toBe('2028-02-29');
+    expect(dayAfter('')).toBe('');
   });
 });
 
@@ -17,5 +21,49 @@ describe('amounts', () => {
   it('come in minor units and leave with their currency', () => {
     expect(formatMoney({ amountMinor: 325_050, currency: 'USD' })).toBe('$3,250.50');
     expect(formatMoney({ amountMinor: -1, currency: 'USD' })).toBe('-$0.01');
+  });
+
+  it('are read without calculating with a fraction', () => {
+    expect(parseMoney('42000')).toBe(4_200_000);
+    expect(parseMoney(' 42,000.50 ')).toBe(4_200_050);
+    expect(parseMoney('19.5')).toBe(1_950);
+    // 1.15 * 100 is 114.99999999999999.
+    expect(parseMoney('1.15')).toBe(115);
+    expect(parseMoney('0.07')).toBe(7);
+  });
+
+  it.each(['', 'a lot', '-5', '1.234', '42.000,00', '4,2000', '1e6'])(
+    'are not guessed from %j',
+    (text) => expect(parseMoney(text)).toBeNull(),
+  );
+});
+
+describe('hours', () => {
+  it('are written with minutes, and without a fraction', () => {
+    expect(formatHours(2400)).toBe('40 h');
+    expect(formatHours(2250)).toBe('37 h 30 min');
+    expect(formatHours(45)).toBe('45 min');
+    expect(formatHours(0)).toBe('0 h');
+    expect(formatHours(-90)).toBe('-1 h 30 min');
+  });
+
+  it('are read with a point, a comma or a colon', () => {
+    expect(parseHours('37.5')).toBe(2250);
+    expect(parseHours('7,25')).toBe(435);
+    expect(parseHours(' 7:05 ')).toBe(425);
+    expect(parseHours('8')).toBe(480);
+    // 0.1 hours is 6 minutes, and 0.01 is less than one.
+    expect(parseHours('0.1')).toBe(6);
+    expect(parseHours('0.01')).toBe(1);
+  });
+
+  it.each(['', 'eight', '-8', '7:60', '7.123', '8 h'])('are not guessed from %j', (text) =>
+    expect(parseHours(text)).toBeNull(),
+  );
+
+  it('are the same after someone opened and saved them', () => {
+    for (let minutes = 0; minutes <= 600; minutes += 1) {
+      expect(parseHours(hoursToType(minutes))).toBe(minutes);
+    }
   });
 });

@@ -1,6 +1,7 @@
-import type { Position, PositionList } from '@crewledger/contracts';
+import type { Position } from '@crewledger/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { positionsQuery } from '../org/positions';
 import { api } from '../shared/api';
 import { DataTable, type Column } from '../shared/DataTable';
 import { Field, textOf } from '../shared/form';
@@ -15,10 +16,7 @@ export function PositionsPage() {
   const me = useMe();
   // All departments share them, so looking after some of the departments is not enough.
   const canChange = can(me, 'org.update', 'company');
-  const positions = useQuery({
-    queryKey: ['org', 'positions'],
-    queryFn: ({ signal }) => api<PositionList>('/api/app/org/positions', { signal }),
-  });
+  const positions = useQuery(positionsQuery);
   const [change, setChange] = useState<Change | null>(null);
 
   const columns: Column<Position>[] = [

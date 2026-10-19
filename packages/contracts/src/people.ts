@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { daySchema, idSchema, moneySchema, pageQuerySchema, type Page } from './common';
 
+/** For a choice someone has to make, with the words for when they did not. */
+const chosenId = (message: string) => z.uuid(message).toLowerCase();
+
 /** Decided by the start and end date on the company's current day. */
 export const employmentStatusSchema = z.enum(['active', 'starting', 'left']);
 export type EmploymentStatus = z.infer<typeof employmentStatusSchema>;
@@ -30,14 +33,10 @@ export const employeeSummarySchema = z.object({
 export type EmployeeSummary = z.infer<typeof employeeSummarySchema>;
 export type EmployeePage = Page<EmployeeSummary>;
 
-export const endReasonSchema = z.enum([
-  'resigned',
-  'dismissed',
-  'redundant',
-  'contract_ended',
-  'retired',
-  'other',
-]);
+export const endReasonSchema = z.enum(
+  ['resigned', 'dismissed', 'redundant', 'contract_ended', 'retired', 'other'],
+  'Choose a reason',
+);
 export type EndReason = z.infer<typeof endReasonSchema>;
 
 export const employeePrivateSchema = z.object({
@@ -154,8 +153,8 @@ const endsAfterItStarts = (days: { effectiveFrom: string; effectiveTo: string | 
 const endsTooEarly = { path: ['effectiveTo'], message: 'Choose a day after the first one' };
 
 const jobFields = {
-  departmentId: idSchema,
-  positionId: idSchema,
+  departmentId: chosenId('Choose a department'),
+  positionId: chosenId('Choose a position'),
   employmentType: employmentTypeSchema,
   weeklyMinutes: z
     .number()
@@ -194,7 +193,7 @@ export const hireSchema = z.strictObject({
   startDate: daySchema,
   job: z.strictObject(jobFields),
   /** Null for someone who reports to nobody. */
-  managerId: idSchema.nullable(),
+  managerId: chosenId('Choose a manager, or that there is none').nullable(),
   compensation: z.strictObject({
     payType: payTypeSchema,
     /** In the currency of the company. For a year when salaried, for one hour otherwise. */

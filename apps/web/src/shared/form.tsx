@@ -62,6 +62,13 @@ export function Form({
 
 const noErrors: Record<string, string> = {};
 
+/**
+ * What the page can tell is wrong by itself, in the shape of an answer from the API, so that it
+ * shows up in the same place. The keys are the names of the fields.
+ */
+export const invalid = (fields: Record<string, string>) =>
+  new ApiError(422, 'validation_failed', 'Some fields need attention', fields);
+
 /** The text of one field of a form. */
 export function textOf(values: FormData, name: string): string {
   const value = values.get(name);
@@ -128,6 +135,26 @@ export function SelectField({
       <label htmlFor={field.id}>{label}</label>
       {field.hint}
       <select {...select} {...field.control} />
+      {field.error}
+    </div>
+  );
+}
+
+/** Something that is true or not. The form has `name` only when it is ticked. */
+export function CheckboxField({
+  label,
+  hint,
+  error,
+  ...input
+}: InputHTMLAttributes<HTMLInputElement> & FieldProps) {
+  const field = useField({ name: input.name, hint, error });
+  return (
+    <div className="checkboxes">
+      <label>
+        <input {...input} {...field.control} type="checkbox" />
+        <span>{label}</span>
+      </label>
+      {field.hint}
       {field.error}
     </div>
   );

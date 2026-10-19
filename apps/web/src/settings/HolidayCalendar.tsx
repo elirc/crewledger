@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../shared/api';
 import { DataTable } from '../shared/DataTable';
-import { formatDay } from '../shared/dates';
+import { formatDay, isWholeDay } from '../shared/dates';
 import { Field, SelectField, textOf } from '../shared/form';
 import { FormDialog } from '../shared/FormDialog';
 import { useMe } from '../shared/me';
@@ -75,8 +75,7 @@ function ChooseDialog({
   const queryClient = useQueryClient();
   const [calendarId, setCalendarId] = useState(list.items[0]?.id ?? '');
   const [entered, setFrom] = useState('');
-  // While someone types the year 2026, it is 0002 and 0020 first.
-  const from = entered >= '1900-01-01' ? entered : '';
+  const from = isWholeDay(entered) ? entered : '';
   // The API takes away every choice for the same or a later day, also one that is in use.
   const replaced = from ? list.choices.filter((choice) => choice.from >= from) : [];
 

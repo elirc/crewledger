@@ -1,7 +1,7 @@
 import { intersect, toDay, type DayRange } from '@crewledger/dates';
 import type { Db } from '@crewledger/db';
-import type { UserActor } from '../../platform/actor';
 import { AppError } from '../../platform/problem';
+import type { Whose } from './dated-change';
 
 /**
  * Lets one change to a company's reporting lines happen at a time. Two changes that are each
@@ -18,16 +18,16 @@ export async function lockReportingLines(tx: Db, companyId: string): Promise<voi
  * well. Needs the lock on the reporting lines.
  *
  * A manager sees the pay of everyone below them. So nobody puts someone into their own line,
- * but they may give someone who is in it already another place there.
+ * but they may give someone who is in it already another place there. `askedBy` is the employee
+ * who makes the change. Leave it out when the change only brings back what was there.
  */
 export async function assertCanReportTo(
   tx: Db,
-  actor: UserActor,
-  employeeId: string,
+  { companyId, employeeId }: Whose,
   managerId: string,
   days: DayRange,
+  askedBy?: string,
 ): Promise<void> {
-  const { companyId } = actor;
   const manager = await tx.employee.findUnique({
     where: { companyId_id: { companyId, id: managerId } },
     select: { startDate: true, endDate: true },
@@ -58,7 +58,7 @@ export async function assertCanReportTo(
     ), below_actor AS (
       SELECT coalesce(range_agg(days) FILTER (WHERE walk = 'new'), '{}') AS new_days,
         coalesce(range_agg(days) FILTER (WHERE walk = 'old'), '{}') AS old_days
-      FROM above WHERE id = ${actor.employeeId ?? null}::uuid
+      FROM above WHERE id = ${askedBy ?? null}::uuid
     )
     SELECT
       EXISTS (SELECT 1 FROM above WHERE walk = 'new' AND id = ${employeeId}::uuid) AS circle,

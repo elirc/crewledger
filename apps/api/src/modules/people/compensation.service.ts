@@ -7,6 +7,7 @@ import { Outbox } from '../../platform/events';
 import { employedOn, inForceOn } from '../../platform/history';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
+import { AuditService } from '../audit';
 import { CompaniesService } from '../companies';
 import {
   changeHistory,
@@ -34,8 +35,8 @@ export interface PayChange extends PayTerms, Whose {
   replacesLaterPay?: boolean;
   /** For HR and payroll. The person and their managers do not get to read it. */
   reason: string;
-  /** The user who asked for it. */
-  recordedBy: string | null;
+  /** The user who asked for it. The audit log names them. */
+  recordedBy: string;
 }
 
 /** Days of a period with the same pay. Never open, because a period has an end. */
@@ -54,11 +55,13 @@ export class CompensationService {
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
     private readonly outbox: Outbox,
+    private readonly audit: AuditService,
     private readonly companies: CompaniesService,
   ) {}
 
   /**
-   * For a change that has been approved. Nobody should be able to reach this without that.
+   * For a change that has been approved, and for the first pay of someone who is hired. Nobody
+   * should be able to reach this in another way.
    *
    * Mark the approved change as applied in the same transaction, and check that first. Events
    * arrive more than once, and in any order. This method cannot tell a repeat from a new
@@ -89,6 +92,13 @@ export class CompensationService {
       recordedBy,
     });
     if (!changed) return;
+    // Company admins read the audit log, so it gets neither the amount nor the reason.
+    const author = { type: 'user', userId: recordedBy } as const;
+    const target = { type: 'employee', id: employeeId, companyId };
+    await this.audit.record(tx, author, 'compensation.changed', target, {
+      effectiveFrom,
+      effectiveTo,
+    });
     await this.outbox.publish(tx, companyId, 'compensation.changed', {
       employeeId,
       effectiveFrom,

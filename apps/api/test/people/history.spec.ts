@@ -71,7 +71,7 @@ describe('employee history', () => {
         reason: 'Promotion',
         effectiveFrom,
         effectiveTo: null,
-        recordedBy: null,
+        recordedBy: '0197a5b0-0000-7000-8000-000000000001',
       }),
     );
 

@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { Db, Prisma } from '@crewledger/db';
-import type { Actor } from '../../platform/actor';
+import type { ApiKeyActor, SystemActor, UserActor } from '../../platform/actor';
+
+/** Enough of an actor to say who it was, for changes that are applied after the request. */
+type Author =
+  Pick<UserActor | SystemActor, 'type' | 'userId'> | Pick<ApiKeyActor, 'type' | 'keyId'>;
 
 @Injectable()
 export class AuditService {
@@ -15,7 +19,7 @@ export class AuditService {
    */
   async record(
     tx: Db,
-    actor: Exclude<Actor, { type: 'guest' }>,
+    actor: Author,
     action: string,
     target: { type: string; id: string; companyId: string | null },
     details: Prisma.InputJsonObject = {},

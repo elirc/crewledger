@@ -102,6 +102,15 @@ describe('changes to job and manager', () => {
       await changeJob(await t.as(partner), { weeklyMinutes: 1_200 }).expect(200);
       await changeJob(admin, { weeklyMinutes: 1_200 }).expect(200);
       expect(await t.prisma.outboxEvent.count({ where: { type: 'job.changed' } })).toBe(1);
+      expect(await t.prisma.auditEntry.findMany()).toMatchObject([
+        {
+          companyId,
+          actorId: partner.id,
+          action: 'job.changed',
+          targetId: petra.id,
+          details: { effectiveFrom: today, weeklyMinutes: 1_200 },
+        },
+      ]);
       const rows = await t.prisma.jobAssignment.findMany({
         where: { employeeId: petra.id, supersededAt: null },
       });

@@ -45,7 +45,7 @@ describe('pay over time', () => {
         reason: '',
         effectiveFrom,
         effectiveTo,
-        recordedBy: null,
+        recordedBy: '0197a5b0-0000-7000-8000-000000000001',
         ...more,
       }),
     );
@@ -119,7 +119,7 @@ describe('pay over time', () => {
       expect(await current()).toEqual([[50_000, '2026-01-05', null]]);
     });
 
-    it('is announced with its days and without the amount', async () => {
+    it('is announced and audited with its days and without the amount', async () => {
       await change(5_000_000, '2026-03-01', '2026-04-01');
       expect((await events()).at(-1)).toMatchObject({
         companyId,
@@ -130,7 +130,10 @@ describe('pay over time', () => {
           effectiveTo: '2026-04-01',
         },
       });
-      expect(JSON.stringify(await events())).not.toContain('5000000');
+      const entries = await t.prisma.auditEntry.findMany({ where: { targetId: dana.id } });
+      expect(entries).toHaveLength(2);
+      expect(entries.at(-1)).toMatchObject({ companyId, action: 'compensation.changed' });
+      expect(JSON.stringify([entries, await events()])).not.toContain('5000000');
     });
 
     it('does nothing when all of it was true already', async () => {

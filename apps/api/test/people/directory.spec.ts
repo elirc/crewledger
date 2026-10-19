@@ -35,8 +35,8 @@ describe('employee directory', () => {
     const res = await client.get('/api/app/employees').query(query).expect(200);
     return res.body as EmployeePage;
   };
-  const names = async (query: Record<string, string | number> = {}) =>
-    (await list(query)).items.map((person) => person.lastName);
+  const names = async (query: Record<string, string | number> = {}, client = colleague) =>
+    (await list(query, client)).items.map((person) => person.lastName);
 
   it('shows everyone in the company the public part, by name', async () => {
     const { items, nextCursor } = await list();
@@ -141,10 +141,12 @@ describe('employee directory', () => {
       'Notice',
       'Vance',
     ]);
-    expect(await names({ status: 'starting' })).toEqual(['Soon']);
+    const admin = await t.as(await t.make.user(companyId, { roles: ['company_admin'] }));
+    expect(await names({ status: 'starting' }, admin)).toEqual(['Soon']);
+    expect(await names({ status: 'starting' })).toEqual([]);
     expect(await names({ status: 'left' })).toEqual(['Gone']);
     // They still belong to their first or last department.
-    const { items } = await list({ departmentId: warehouse.id });
+    const { items } = await list({ departmentId: warehouse.id }, admin);
     expect(items.map((person) => [person.lastName, person.status, person.departmentName])).toEqual([
       ['Brook', 'active', 'Warehouse'],
       ['Gone', 'left', 'Warehouse'],

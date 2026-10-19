@@ -63,7 +63,9 @@ describe('session resolution', () => {
       expect(await rolesOfSomeoneLeaving('2026-10-01')).toMatchObject({
         roles: ['payroll_admin', 'employee', 'manager'],
       });
-      expect(await rolesOfSomeoneLeaving('2026-09-30')).toMatchObject({ roles: ['employee'] });
+      expect(await rolesOfSomeoneLeaving('2026-09-30')).toMatchObject({
+        roles: ['former_employee'],
+      });
     });
   });
 

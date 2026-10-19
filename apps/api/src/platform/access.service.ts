@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { toDate } from '@crewledger/dates';
 import type { Prisma } from '@crewledger/db';
 import { scopesFor, type Permission } from '@crewledger/permissions';
 import type { SystemActor, UserActor } from './actor';
@@ -87,7 +88,11 @@ export class AccessService {
   ): Promise<Prisma.EmployeeWhereInput> {
     const { companyId } = actor;
     const scopes = scopesFor(actor.roles, permission);
-    if (scopes.has('company')) return { companyId };
+    if (scopes.has('company')) {
+      // What every employee may see of the others starts on someone's first day.
+      const isPublic = scopesFor(['employee'], permission).has('company');
+      return isPublic ? this.startedOrExpected(actor) : { companyId };
+    }
 
     const any: Prisma.EmployeeWhereInput[] = [];
     if (scopes.has('self') && actor.employeeId) any.push({ id: actor.employeeId });
@@ -95,6 +100,23 @@ export class AccessService {
     if (scopes.has('dept')) any.push({ id: { in: await this.departmentMembers(actor) } });
     // Prisma ignores an empty OR inside an AND, which would mean everybody.
     if (any.length === 0) any.push({ id: { in: [] } });
+    return { companyId, AND: [{ OR: any }] };
+  }
+
+  /**
+   * Everyone who has started, and those the actor has to know about before that: HR and payroll
+   * their own people, and a manager the person who is going to report to them.
+   */
+  private async startedOrExpected(actor: UserActor): Promise<Prisma.EmployeeWhereInput> {
+    const { companyId, employeeId, today } = actor;
+    if (scopesFor(actor.roles, 'employee.read_private').has('company')) return { companyId };
+    const any: Prisma.EmployeeWhereInput[] = [
+      { startDate: { lte: toDate(today) } },
+      await this.employeeFilter(actor, 'employee.read_private'),
+      ...(employeeId
+        ? [{ managers: { some: { managerId: employeeId, supersededAt: null } } }]
+        : []),
+    ];
     return { companyId, AND: [{ OR: any }] };
   }
 

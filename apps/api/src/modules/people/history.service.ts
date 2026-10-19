@@ -15,6 +15,7 @@ import { Outbox } from '../../platform/events';
 import { inForceOn } from '../../platform/history';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
+import { AuditService } from '../audit';
 import { OrgService } from '../org';
 import { CompensationService } from './compensation.service';
 import {
@@ -41,6 +42,7 @@ export class HistoryService {
     private readonly access: AccessService,
     private readonly clock: Clock,
     private readonly outbox: Outbox,
+    private readonly audit: AuditService,
     private readonly org: OrgService,
     private readonly people: PeopleService,
     private readonly compensation: CompensationService,
@@ -120,6 +122,8 @@ export class HistoryService {
       const recordedBy = actor.userId;
       const planned = { ...whose, days, fact, recordedBy };
       if (!(await changeHistory(tx, this.clock, jobs(tx), planned))) return;
+      const target = { type: 'employee', id, companyId: actor.companyId };
+      await this.audit.record(tx, actor, 'job.changed', target, change);
       await this.outbox.publish(tx, actor.companyId, 'job.changed', {
         employeeId: id,
         effectiveFrom,
@@ -132,8 +136,9 @@ export class HistoryService {
   async changeManager(
     actor: UserActor,
     id: string,
-    { effectiveFrom, effectiveTo, managerId }: ManagerChange,
+    change: ManagerChange,
   ): Promise<EmployeeHistory> {
+    const { effectiveFrom, effectiveTo, managerId } = change;
     await this.access.assert(actor, 'employee.update', id);
     const whose = { companyId: actor.companyId, employeeId: id };
 
@@ -141,13 +146,14 @@ export class HistoryService {
       await lockReportingLines(tx, actor.companyId);
       const employment = await lockEmployment(tx, whose);
       const days = withinEmployment(employment, { from: effectiveFrom, to: effectiveTo });
-      if (managerId !== null) await assertCanReportTo(tx, actor, id, managerId, days);
-      await changeHistory(tx, this.clock, managers(tx), {
-        ...whose,
-        days,
-        fact: managerId === null ? null : { managerId },
-        recordedBy: actor.userId,
-      });
+      if (managerId !== null) {
+        await assertCanReportTo(tx, whose, managerId, days, actor.employeeId);
+      }
+      const fact = managerId === null ? null : { managerId };
+      const planned = { ...whose, days, fact, recordedBy: actor.userId };
+      if (!(await changeHistory(tx, this.clock, managers(tx), planned))) return;
+      const target = { type: 'employee', id, companyId: actor.companyId };
+      await this.audit.record(tx, actor, 'manager.changed', target, change);
     });
     return this.list(actor, id, 'manager');
   }

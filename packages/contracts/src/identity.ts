@@ -25,6 +25,7 @@ export type ChangePassword = z.infer<typeof changePasswordSchema>;
 
 export const roleSchema = z.enum([
   'employee',
+  'former_employee',
   'manager',
   'hr_partner',
   'payroll_admin',

@@ -18,19 +18,19 @@ A cell says **whose** records the role may act on.
 | `-` | Nobody |
 
 - A person can hold several roles. They get the union of the scopes.
-- Everyone with an employee record is an **employee**. Someone is a **manager** while at
-  least one person reports to them. Both are derived, never assigned.
+- Everyone with an employee record is an **employee** until they leave, and a **former
+  employee** after that. Someone is a **manager** while at least one person reports to them.
+  All three are derived, never assigned.
 - **HR partner**, **payroll admin**, **company admin** and **system admin** are assigned.
-- Someone who has left keeps only the **employee** role, from the first day they are no longer
-  employed. They can still read their own payslips until the account is closed.
+- A former employee has no other role, whatever is assigned to them. They can read their own
+  profile, payslips and documents until the account is closed.
 - No scope except `all` ever reaches into another company.
 - For `org.update`, an HR partner's `dept` means the assigned departments themselves and
   everything below them. Moving a department also needs its old and its new parent, and
   archiving one needs its parent. Positions are shared by the whole company, so changing one
   needs `company`.
 - `employee.read_private` covers the birth date, the national ID, the end date and the contact
-  details: phone, personal email and address. Colleagues see that someone has left, but not
-  that they are going to. Reports and exports follow the same rule.
+  details: phone, personal email and address. Reports and exports follow the same rule.
 - Colleagues can look up someone's job and manager on any day up to today. What is planned,
   including that one of them is going to end, needs `employee.read_private`, also for pay. The
   person can see it too, so talk to them before you enter it.
@@ -47,53 +47,66 @@ A cell says **whose** records the role may act on.
 
 ## Matrix
 
-| Permission | Employee | Manager | HR partner | Payroll admin | Company admin | System admin |
-| --- | --- | --- | --- | --- | --- | --- |
-| `company.read` | company | company | company | company | company | all |
-| `company.update` | - | - | - | - | company | all |
-| `company.create` | - | - | - | - | - | all |
-| `user.read` | - | - | - | - | company | all |
-| `user.assign_role` | - | - | - | - | company | all |
-| `org.read` | company | company | company | company | company | - |
-| `org.update` | - | - | dept | - | company | - |
-| `employee.read` | company | company | company | company | company | - |
-| `employee.read_private` | self | - | dept | company | company | - |
-| `employee.read_national_id` | self | - | - | company | - | - |
-| `employee.update` | - | - | dept | - | company | - |
-| `contact_details.update` | self | - | - | - | - | - |
-| `employee.hire` | - | - | dept | - | company | - |
-| `employee.terminate` | - | - | dept | - | company | - |
-| `compensation.read` | self | line | dept | company | - | - |
-| `compensation.propose` | - | line | dept | - | - | - |
-| `pay_details.read` | self | - | - | company | - | - |
-| `pay_details.update` | self | - | - | company | - | - |
-| `bank_account.read` | self | - | - | company | - | - |
-| `bank_account.update` | self | - | - | company | - | - |
-| `checklist.read` | self | line | dept | - | company | - |
-| `checklist.update` | self | line | dept | - | company | - |
-| `document.read` | self | - | dept | - | company | - |
-| `document.upload` | self | - | dept | - | company | - |
-| `timesheet.read` | self | line | dept | company | - | - |
-| `timesheet.submit` | self | - | - | - | - | - |
-| `leave.read` | self | line | dept | company | - | - |
-| `leave.request` | self | - | - | - | - | - |
-| `leave.adjust` | - | - | dept | - | - | - |
-| `leave_policy.update` | - | - | - | - | company | - |
-| `approval_policy.update` | - | - | - | - | company | - |
-| `pay_schedule.update` | - | - | - | company | - | - |
-| `payroll.read` | - | - | - | company | - | - |
-| `payroll.run` | - | - | - | company | - | - |
-| `payslip.read` | self | - | - | company | - | - |
-| `benefit_plan.read` | company | company | company | company | company | - |
-| `benefit_plan.update` | - | - | - | - | company | - |
-| `enrolment.read` | self | - | dept | company | - | - |
-| `enrolment.update` | self | - | - | - | - | - |
-| `report.headcount` | - | line | dept | company | company | - |
-| `report.turnover` | - | - | dept | - | company | - |
-| `report.payroll_cost` | - | - | - | company | company | - |
-| `audit.read` | - | - | - | - | company | all |
-| `api_key.manage` | - | - | - | - | company | - |
-| `integration.manage` | - | - | - | company | company | - |
+| Permission | Employee | Former employee | Manager | HR partner | Payroll admin | Company admin | System admin |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `company.read` | company | - | company | company | company | company | all |
+| `company.update` | - | - | - | - | - | company | all |
+| `company.create` | - | - | - | - | - | - | all |
+| `user.read` | - | - | - | - | - | company | all |
+| `user.assign_role` | - | - | - | - | - | company | all |
+| `org.read` | company | - | company | company | company | company | - |
+| `org.update` | - | - | - | dept | - | company | - |
+| `employee.read` | company | self | company | company | company | company | - |
+| `employee.read_private` | self | self | - | dept | company | company | - |
+| `employee.read_national_id` | self | self | - | - | company | - | - |
+| `employee.update` | - | - | - | dept | - | company | - |
+| `contact_details.update` | self | - | - | - | - | - | - |
+| `employee.hire` | - | - | - | dept | - | company | - |
+| `employee.terminate` | - | - | - | dept | - | company | - |
+| `compensation.read` | self | - | line | dept | company | - | - |
+| `compensation.propose` | - | - | line | dept | - | - | - |
+| `pay_details.read` | self | - | - | - | company | - | - |
+| `pay_details.update` | self | - | - | - | company | - | - |
+| `bank_account.read` | self | - | - | - | company | - | - |
+| `bank_account.update` | self | - | - | - | company | - | - |
+| `checklist.read` | self | - | line | dept | - | company | - |
+| `checklist.update` | self | - | line | dept | - | company | - |
+| `document.read` | self | self | - | dept | - | company | - |
+| `document.upload` | self | - | - | dept | - | company | - |
+| `timesheet.read` | self | - | line | dept | company | - | - |
+| `timesheet.submit` | self | - | - | - | - | - | - |
+| `leave.read` | self | - | line | dept | company | - | - |
+| `leave.request` | self | - | - | - | - | - | - |
+| `leave.adjust` | - | - | - | dept | - | - | - |
+| `leave_policy.update` | - | - | - | - | - | company | - |
+| `approval_policy.update` | - | - | - | - | - | company | - |
+| `pay_schedule.update` | - | - | - | - | company | - | - |
+| `payroll.read` | - | - | - | - | company | - | - |
+| `payroll.run` | - | - | - | - | company | - | - |
+| `payslip.read` | self | self | - | - | company | - | - |
+| `benefit_plan.read` | company | - | company | company | company | company | - |
+| `benefit_plan.update` | - | - | - | - | - | company | - |
+| `enrolment.read` | self | - | - | dept | company | - | - |
+| `enrolment.update` | self | - | - | - | - | - | - |
+| `report.headcount` | - | - | line | dept | company | company | - |
+| `report.turnover` | - | - | - | dept | - | company | - |
+| `report.payroll_cost` | - | - | - | - | company | company | - |
+| `audit.read` | - | - | - | - | - | company | all |
+| `api_key.manage` | - | - | - | - | - | company | - |
+| `integration.manage` | - | - | - | - | company | company | - |
+
+## Before the first day and around the last one
+
+| What | Who can see it |
+| --- | --- |
+| Someone who has not started yet | People with `employee.read_private` for them, and the manager they are going to have. Everyone else from the first day on. The org chart is about today, so they are in it from the first day for everyone |
+| That someone is going to leave | They themself and the others with `employee.read_private`, as soon as it is recorded. Not colleagues, and not their manager, so HR has to tell them |
+| That someone has left | Everyone, from the end date on |
+| Why someone leaves | People with `employee.terminate` for them. Not the person |
+
+An account can be used before the first day, to fill in details and see tasks. It is closed on
+the end date. Someone who comes back is hired as a new employee, with a new account and another
+work email address. The old account stays closed, because opening it would bring back its roles.
 
 ## Salary visibility
 
@@ -135,7 +148,8 @@ A company admin sees nobody's pay, and also manages things that could open it. S
   they are assigned to. Both hold for a company admin too. Someone else has to do it.
 - **Jobs.** The same goes for moving one person into those departments. For this rule and the
   one about reporting lines, every day of the change counts, also a day in the past or one for
-  which something else is planned.
+  which something else is planned. Hiring into your own departments is allowed, because nobody
+  could see the pay of that person before.
 - **API keys.** No scope of the public API returns a named person's pay.
 - **Documents.** A document marked as being about pay, such as a contract, also needs
   `compensation.read`.

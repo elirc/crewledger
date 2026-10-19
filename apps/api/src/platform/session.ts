@@ -69,10 +69,12 @@ export class SessionMiddleware implements NestMiddleware {
       return { type: 'system', ...base, roles: ['system_admin'] };
     }
     const today = row.today!;
-    // Someone who has left can still open their own payslips, and nothing else.
+    // Someone who has left loses what was assigned to them, and may only read what is their own.
     const hasLeft = row.end_date !== null && row.end_date <= today;
-    const roles = hasLeft ? [] : row.roles.filter((role) => role !== 'system_admin');
-    if (row.employee_id) roles.push('employee');
+    const roles: Role[] = hasLeft
+      ? ['former_employee']
+      : row.roles.filter((role) => role !== 'system_admin');
+    if (row.employee_id && !hasLeft) roles.push('employee');
     if (row.is_manager && !hasLeft) roles.push('manager');
     return {
       type: 'user',

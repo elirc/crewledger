@@ -152,12 +152,16 @@ describe('employee profile', () => {
       await client.patch(url()).send({ phone: null }).expect(403);
     });
 
-    it('can be kept up to date by someone who left, but not for colleagues', async () => {
-      const gone = await t.make.employee(companyId, { endDate: '2025-03-01' });
-      const former = await signIn(gone);
-      const res = await former.patch(own).send({ address: '3 Test Lane' }).expect(200);
-      expect(res.body).toMatchObject({ status: 'left', private: { address: '3 Test Lane' } });
-      await former.patch(url()).send({ address: '3 Test Lane' }).expect(403);
+    it('are changed by HR for someone who left', async () => {
+      const gone = await t.make.employee(companyId, {
+        departmentId: warehouse.id,
+        endDate: '2025-03-01',
+      });
+      const address = '3 Test Lane';
+      await (await signIn(gone)).patch(own).send({ address }).expect(403);
+      const partner = await withRole('hr_partner', warehouse.id);
+      const res = await partner.patch(`/api/app/employees/${gone.id}`).send({ address });
+      expect(res.body).toMatchObject({ status: 'left', private: { address } });
     });
 
     it('do not include anything else', async () => {

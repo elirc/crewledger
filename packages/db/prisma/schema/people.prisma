@@ -13,26 +13,42 @@ enum PayType {
   @@map("pay_type")
 }
 
+/// Why someone left. Only for HR and company admins, see docs/permissions.md.
+enum EndReason {
+  resigned
+  dismissed
+  redundant
+  contract_ended
+  retired
+  other
+
+  @@map("end_reason")
+}
+
 model Employee {
-  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  companyId     String    @map("company_id") @db.Uuid
+  id            String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId     String     @map("company_id") @db.Uuid
   /// Shown to people, unique inside a company.
   number        String
-  firstName     String    @map("first_name")
-  lastName      String    @map("last_name")
-  workEmail     String    @map("work_email") @db.Citext
+  firstName     String     @map("first_name")
+  lastName      String     @map("last_name")
+  workEmail     String     @map("work_email") @db.Citext
   /// First day of employment.
-  startDate     DateTime  @map("start_date") @db.Date
+  startDate     DateTime   @map("start_date") @db.Date
   /// First day no longer employed. Null while there is no known end.
-  endDate       DateTime? @map("end_date") @db.Date
-  birthDate     DateTime? @map("birth_date") @db.Date
+  endDate       DateTime?  @map("end_date") @db.Date
+  endReason     EndReason? @map("end_reason")
+  /// The moment at which the rows about job, manager and pay were closed. Undoing it needs them.
+  endRecordedAt DateTime?  @map("end_recorded_at") @db.Timestamptz(3)
+  endRecordedBy String?    @map("end_recorded_by") @db.Uuid
+  birthDate     DateTime?  @map("birth_date") @db.Date
   /// Always FAKE-ID-########. Never store a real one.
-  nationalId    String?   @map("national_id")
-  personalEmail String?   @map("personal_email")
+  nationalId    String?    @map("national_id")
+  personalEmail String?    @map("personal_email")
   phone         String?
   address       String?
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company       Company              @relation(fields: [companyId], references: [id])
   user          User?

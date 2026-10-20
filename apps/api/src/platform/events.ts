@@ -12,7 +12,10 @@ import type { Db } from '@crewledger/db';
 export interface DomainEvents {
   'company.created': { companyId: string };
   'employee.hired': { employeeId: string };
+  /** When the last day is recorded, which may be long before it or after it. */
   'employee.terminated': { employeeId: string };
+  /** They stay after all. Take back whatever `employee.terminated` started. */
+  'employee.termination_undone': { employeeId: string };
   /** The days that changed, which may be in the past. A null end means from then on. */
   'job.changed': { employeeId: string; effectiveFrom: Day; effectiveTo: Day | null };
   'compensation.changed': { employeeId: string; effectiveFrom: Day; effectiveTo: Day | null };

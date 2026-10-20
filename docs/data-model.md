@@ -86,6 +86,7 @@ This needs the `btree_gist` extension, which the first migration creates.
 | A change that turns out to be wrong | The wrong row is superseded. A corrected row is inserted |
 | A backdated change | The rows it cuts through are superseded and inserted again with new edges |
 | Employment ends | The same as the first case, with nothing starting on the end date |
+| Someone stays after all | The rows that the end replaced are found by their `superseded_at`, which is `employees.end_recorded_at`. What they said about the days from the end date on is inserted again |
 
 Every change covers a range of days. Without an end it runs until the employment ends, and
 replaces what was planned for later. With an end, the days after it stay as they were. A copy

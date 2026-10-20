@@ -91,16 +91,22 @@ export class PeopleService {
         })
       : null;
     const isSelf = id === actor.employeeId;
-    const [privately, wholeNationalId, canUpdateContact] = await Promise.all([
+    const [privately, wholeNationalId, canUpdateContact, seesReason] = await Promise.all([
       this.access.can(actor, 'employee.read_private', id),
       this.access.can(actor, 'employee.read_national_id', id),
       this.access.can(actor, isSelf ? 'contact_details.update' : 'employee.update', id),
+      this.access.can(actor, 'employee.terminate', id),
     ]);
     return {
       ...summary!,
       startDate: toDay(employee.startDate),
       manager: manager && { id: manager.id, name: `${manager.firstName} ${manager.lastName}` },
-      ...(privately && { private: privatePart(employee, wholeNationalId) }),
+      ...(privately && {
+        private: {
+          ...privatePart(employee, wholeNationalId),
+          ...(seesReason && { endReason: employee.endReason }),
+        },
+      }),
       isSelf,
       canUpdateContact,
     };

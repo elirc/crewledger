@@ -30,6 +30,16 @@ export const employeeSummarySchema = z.object({
 export type EmployeeSummary = z.infer<typeof employeeSummarySchema>;
 export type EmployeePage = Page<EmployeeSummary>;
 
+export const endReasonSchema = z.enum([
+  'resigned',
+  'dismissed',
+  'redundant',
+  'contract_ended',
+  'retired',
+  'other',
+]);
+export type EndReason = z.infer<typeof endReasonSchema>;
+
 export const employeePrivateSchema = z.object({
   phone: z.string().nullable(),
   personalEmail: z.string().nullable(),
@@ -37,7 +47,10 @@ export const employeePrivateSchema = z.object({
   birthDate: z.string().nullable(),
   /** Masked unless the caller may see all of it. */
   nationalId: z.string().nullable(),
+  /** The first day someone is not employed any more. */
   endDate: z.string().nullable(),
+  /** Left out for people who may not record it, such as the person. */
+  endReason: endReasonSchema.nullable().optional(),
 });
 export type EmployeePrivate = z.infer<typeof employeePrivateSchema>;
 
@@ -86,8 +99,10 @@ export const jobSchema = z.object({
 });
 export type Job = z.infer<typeof jobSchema>;
 
+const payTypeSchema = z.enum(['salaried', 'hourly']);
+
 export const compensationSchema = z.object({
-  payType: z.enum(['salaried', 'hourly']),
+  payType: payTypeSchema,
   /** For a whole year when salaried, for one hour otherwise. */
   rate: moneySchema,
   overtimeEligible: z.boolean(),
@@ -138,19 +153,20 @@ const endsAfterItStarts = (days: { effectiveFrom: string; effectiveTo: string | 
   days.effectiveTo === null || days.effectiveTo > days.effectiveFrom;
 const endsTooEarly = { path: ['effectiveTo'], message: 'Choose a day after the first one' };
 
+const jobFields = {
+  departmentId: idSchema,
+  positionId: idSchema,
+  employmentType: employmentTypeSchema,
+  weeklyMinutes: z
+    .number()
+    .int()
+    .min(1, 'Enter the hours in a week')
+    .max(7 * 24 * 60, 'A week does not have that many hours'),
+};
+
 /** The whole job, because the days it covers may have had several. */
 export const jobChangeSchema = z
-  .strictObject({
-    ...changedDays,
-    departmentId: idSchema,
-    positionId: idSchema,
-    employmentType: employmentTypeSchema,
-    weeklyMinutes: z
-      .number()
-      .int()
-      .min(1, 'Enter the hours in a week')
-      .max(7 * 24 * 60, 'A week does not have that many hours'),
-  })
+  .strictObject({ ...changedDays, ...jobFields })
   .refine(endsAfterItStarts, endsTooEarly);
 export type JobChange = z.infer<typeof jobChangeSchema>;
 
@@ -162,3 +178,37 @@ export const managerChangeSchema = z
   })
   .refine(endsAfterItStarts, endsTooEarly);
 export type ManagerChange = z.infer<typeof managerChangeSchema>;
+
+const personNameSchema = z.string().trim().min(1, 'Enter a name').max(100);
+
+export const hireSchema = z.strictObject({
+  firstName: personNameSchema,
+  lastName: personNameSchema,
+  /** Unique in the company, also among people who have left. */
+  workEmail: z.string().trim().toLowerCase().max(254).pipe(z.email('Enter an email address')),
+  birthDate: daySchema.nullable(),
+  nationalId: z
+    .string()
+    .regex(/^FAKE-ID-\d{8}$/, 'Use an invented number like FAKE-ID-00000000')
+    .nullable(),
+  startDate: daySchema,
+  job: z.strictObject(jobFields),
+  /** Null for someone who reports to nobody. */
+  managerId: idSchema.nullable(),
+  compensation: z.strictObject({
+    payType: payTypeSchema,
+    /** In the currency of the company. For a year when salaried, for one hour otherwise. */
+    amountMinor: z.number().int().min(1, 'Enter an amount').max(2_000_000_000),
+    overtimeEligible: z.boolean(),
+  }),
+  /** The account has their work email address and no password. */
+  createAccount: z.boolean(),
+});
+export type Hire = z.infer<typeof hireSchema>;
+
+export const terminationSchema = z.strictObject({
+  /** The day after the last one worked, so the first day someone is not employed any more. */
+  endDate: daySchema,
+  reason: endReasonSchema,
+});
+export type Termination = z.infer<typeof terminationSchema>;

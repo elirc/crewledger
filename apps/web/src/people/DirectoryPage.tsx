@@ -6,6 +6,7 @@ import { api } from '../shared/api';
 import { DataTable, Pager, type Column } from '../shared/DataTable';
 import { useFilters } from '../shared/filters';
 import { Form, SearchField, SelectField, textOf } from '../shared/form';
+import { can, useMe } from '../shared/me';
 import { Button, EmailAddress, EmptyState, ErrorMessage, Loading, PageHeader } from '../shared/ui';
 import { StatusBadge, statusLabels } from './status';
 
@@ -35,6 +36,7 @@ const columns: Column<EmployeeSummary>[] = [
 ];
 
 export function DirectoryPage() {
+  const me = useMe();
   const { filters, setFilters, cursor } = useFilters(noFilters);
   const people = useQuery({
     queryKey: ['employees', 'list', filters, cursor],
@@ -46,7 +48,13 @@ export function DirectoryPage() {
 
   return (
     <>
-      <PageHeader title="People" />
+      <PageHeader title="People">
+        {can(me, 'employee.hire') && (
+          <Link className="button button--primary" to="/people/new">
+            Hire someone
+          </Link>
+        )}
+      </PageHeader>
       <Filters value={filters} onChange={setFilters} />
       {people.isPending && <Loading />}
       {people.isError && <ErrorMessage error={people.error} retry={() => void people.refetch()} />}

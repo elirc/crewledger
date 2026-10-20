@@ -7,6 +7,7 @@ import { HomePage } from './home/HomePage';
 import { SignInPage } from './identity/SignInPage';
 import { OrgChartPage } from './org/OrgChartPage';
 import { DirectoryPage } from './people/DirectoryPage';
+import { HirePage } from './people/HirePage';
 import { JobPage } from './people/JobPage';
 import { ManagerPage } from './people/ManagerPage';
 import { PayPage } from './people/PayPage';
@@ -31,6 +32,14 @@ export const routes: RouteObject[] = [
       { index: true, element: <HomePage /> },
       { path: 'org', element: <OrgChartPage /> },
       { path: 'people', element: <DirectoryPage /> },
+      {
+        path: 'people/new',
+        element: (
+          <Allowed permission="employee.hire">
+            <HirePage />
+          </Allowed>
+        ),
+      },
       {
         path: 'people/:id',
         element: <ProfileLayout />,

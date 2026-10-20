@@ -5,6 +5,7 @@ import { api, ApiError } from '../shared/api';
 import { NotFound } from '../shared/errors';
 import { useMe } from '../shared/me';
 import { ErrorMessage, Loading, PageHeader, Tabs } from '../shared/ui';
+import { EndEmployment } from './EndEmployment';
 import { asOfQuery } from './queries';
 
 /** Everything about one person: who it is, and a tab for each part. */
@@ -51,7 +52,9 @@ function Person({ person }: { person: EmployeeProfile }) {
       <PageHeader
         title={`${person.firstName} ${person.lastName}`}
         lead={[person.positionTitle, person.departmentName].filter(Boolean).join(', ')}
-      />
+      >
+        <EndEmployment person={person} />
+      </PageHeader>
       <Tabs label={`About ${person.firstName} ${person.lastName}`} tabs={tabs} />
       <Outlet context={person} />
     </>

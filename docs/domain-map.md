@@ -53,7 +53,7 @@ flowchart BT
   org --> companies
   people --> org
   people --> identity
-  approvals --> platform
+  approvals --> companies
   people --> approvals
   time --> people
   time --> approvals
@@ -74,7 +74,8 @@ flowchart BT
 
 `people` starts an approval chain for a pay change by calling `approvals`. The arrow never
 points back: `approvals` finds managers through platform code, does not know what it is
-approving, and announces the outcome as `approval.completed`.
+approving, and announces the outcome as `approval.completed`. From `companies` it needs the
+time zone and the public holidays, to count working hours.
 
 ## Domain events
 

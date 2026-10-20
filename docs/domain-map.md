@@ -24,7 +24,8 @@ Access checks, the outbox, logging and rate limiting are platform code, not a do
 answer "whose manager is this?" and "which departments?", platform code **reads** four tables
 that it does not own: `manager_assignments`, `job_assignments`, `departments` and
 `hr_partner_departments`. To know who holds a role and whether they still work here, it also
-reads `users`, `user_roles` and `employees`. It never writes any of them.
+reads `users`, `user_roles` and `employees`, and `companies` for the current day there. It
+never writes any of them.
 
 `AccessService` answers for the person who is signed in. `DirectoryService` answers about
 others, such as who the managers above an employee are, and gives out IDs and names only.
@@ -57,6 +58,7 @@ flowchart BT
   org --> companies
   people --> org
   people --> companies
+  people --> audit
   people --> identity
   approvals --> companies
   approvals --> audit
@@ -95,6 +97,7 @@ Payloads carry IDs, never copies of records, and **never an amount**.
 | `holidays.changed` | companies | leave, payroll |
 | `employee.hired` | people | lifecycle, leave, notifications |
 | `employee.terminated` | people | lifecycle, leave, benefits, identity |
+| `employee.termination_undone` | people | lifecycle, leave, benefits |
 | `job.changed` | people | reporting |
 | `user.role_granted` | identity | notifications |
 | `compensation.changed` | people | payroll, reporting |

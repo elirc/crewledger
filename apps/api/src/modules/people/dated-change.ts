@@ -17,23 +17,23 @@ type Version<Fact> = Fact & Whose & Edges & { recordedAt: Date; recordedBy: stri
 
 /** A table with a row for each version of a fact, see "Effective dating" in docs/data-model.md. */
 interface DatedTable<Fact extends object> {
-  /** The current version of history, oldest first. */
-  rows(whose: Whose): Promise<(Fact & Edges & { id: string })[]>;
+  /** The current version of history, oldest first, or the rows that were replaced at a moment. */
+  rows(whose: Whose, supersededAt?: Date): Promise<(Fact & Edges & { id: string })[]>;
   /** The columns that say something about the person, without the ones that say when. */
   fact(row: Fact): Fact;
   supersede(whose: Whose, ids: string[], supersededAt: Date): Promise<unknown>;
   insert(versions: Version<Fact>[]): Promise<unknown>;
 }
 
-const current = (whose: Whose) =>
-  ({ where: { ...whose, supersededAt: null }, orderBy: { effectiveFrom: 'asc' } }) as const;
+const versions = (whose: Whose, supersededAt: Date | null = null) =>
+  ({ where: { ...whose, supersededAt }, orderBy: { effectiveFrom: 'asc' } }) as const;
 
 export type JobFact = Pick<
   JobAssignment,
   'departmentId' | 'positionId' | 'employmentType' | 'weeklyMinutes'
 >;
 export const jobs = (db: Db): DatedTable<JobFact> => ({
-  rows: (whose) => db.jobAssignment.findMany(current(whose)),
+  rows: (whose, at) => db.jobAssignment.findMany(versions(whose, at)),
   fact: ({ departmentId, positionId, employmentType, weeklyMinutes }) => ({
     departmentId,
     positionId,
@@ -47,7 +47,7 @@ export const jobs = (db: Db): DatedTable<JobFact> => ({
 
 export type ManagerFact = Pick<ManagerAssignment, 'managerId'>;
 export const managers = (db: Db): DatedTable<ManagerFact> => ({
-  rows: (whose) => db.managerAssignment.findMany(current(whose)),
+  rows: (whose, at) => db.managerAssignment.findMany(versions(whose, at)),
   fact: ({ managerId }) => ({ managerId }),
   supersede: (whose, ids, supersededAt) =>
     db.managerAssignment.updateMany({
@@ -62,7 +62,7 @@ export type PayFact = Pick<
   'payType' | 'annualSalaryMinor' | 'hourlyRateMinor' | 'overtimeEligible' | 'reason'
 >;
 export const pay = (db: Db): DatedTable<PayFact> => ({
-  rows: (whose) => db.compensationRecord.findMany(current(whose)),
+  rows: (whose, at) => db.compensationRecord.findMany(versions(whose, at)),
   fact: ({ payType, annualSalaryMinor, hourlyRateMinor, overtimeEligible, reason }) => ({
     payType,
     annualSalaryMinor,
@@ -108,7 +108,7 @@ export function withinEmployment(employment: DayRange, days: DayRange): DayRange
  */
 export async function changeHistory<Fact extends object>(
   tx: Db,
-  clock: Clock,
+  clock: Pick<Clock, 'now'>,
   table: DatedTable<Fact>,
   change: Whose & { days: DayRange; fact: Fact | null; recordedBy: string | null },
 ): Promise<boolean> {
@@ -140,6 +140,44 @@ export async function changeHistory<Fact extends object>(
   );
   await table.insert(fact === null ? kept : [...kept, version(fact, days)]);
   return true;
+}
+
+export interface Reopening extends Whose {
+  /** The day the employment was going to end. The employee must not have it any more. */
+  endDate: Day;
+  /** The moment at which the rows were closed. */
+  endRecordedAt: Date;
+  recordedBy: string | null;
+}
+
+/**
+ * Takes back that everything stops on the end date, and returns what goes on or starts after
+ * it. A row that was cut in two becomes one again, so history does not show a change that
+ * nobody made.
+ *
+ * Something may have been changed after the end was recorded, such as the manager for the last
+ * weeks. Then that goes on, and not what was there before.
+ */
+export async function reopenHistory<Fact extends object>(
+  tx: Db,
+  clock: Pick<Clock, 'now'>,
+  table: DatedTable<Fact>,
+  { companyId, employeeId, endDate, endRecordedAt, recordedBy }: Reopening,
+): Promise<{ fact: Fact; days: DayRange }[]> {
+  const whose = { companyId, employeeId };
+  const last = (await table.rows(whose)).at(-1);
+  const reopened: { fact: Fact; days: DayRange }[] = [];
+  for (const row of await table.rows(whose, endRecordedAt)) {
+    const { from, to } = daysOf(row);
+    if (from >= endDate) reopened.push({ fact: table.fact(row), days: { from, to } });
+    else if (last && daysOf(last).to === endDate && (to === null || to > endDate)) {
+      reopened.push({ fact: table.fact(last), days: { from: daysOf(last).from, to } });
+    }
+  }
+  for (const change of reopened) {
+    await changeHistory(tx, clock, table, { ...whose, ...change, recordedBy });
+  }
+  return reopened;
 }
 
 export const daysOf = (row: Edges): DayRange => ({

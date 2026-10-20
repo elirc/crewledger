@@ -45,6 +45,7 @@ const titles: Record<number, string> = {
   403: 'Forbidden',
   404: 'Not found',
   409: 'Conflict',
+  413: 'Too large',
   422: 'Invalid request',
   429: 'Too many requests',
 };

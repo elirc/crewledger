@@ -8,7 +8,7 @@ One folder per domain in `apps/api/src/modules`. Owners are listed in [team](tea
 | Companies | `companies` | companies, company_settings, holiday_calendars, public_holidays, holiday_calendar_choices | `CompaniesService`, `CalendarService` |
 | Org structure | `org` | departments, positions, hr_partner_departments | `OrgService` |
 | Employee records | `people` | employees, job_assignments, manager_assignments, compensation_records, compensation_changes, bank_accounts | `PeopleService`, `CompensationService` |
-| Lifecycle | `lifecycle` | checklist_templates, checklists, checklist_tasks, documents | `LifecycleService` |
+| Lifecycle | `lifecycle` | checklist_templates, checklists, checklist_tasks, documents | HTTP only |
 | Time | `time` | timesheets, timesheet_entries, overtime_policies | `TimeService` |
 | Time off | `leave` | leave_types, leave_policies, leave_accounts, leave_requests, leave_ledger, leave_accrual_runs | `LeaveService` |
 | Approvals | `approvals` | approval_policies, approval_requests, approval_steps, approval_delegations | `ApprovalsService` |
@@ -73,6 +73,7 @@ flowchart BT
   leave --> approvals
   benefits --> people
   lifecycle --> people
+  lifecycle --> audit
   payroll --> people
   payroll --> time
   payroll --> leave

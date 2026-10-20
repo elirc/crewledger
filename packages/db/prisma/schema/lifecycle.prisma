@@ -1,0 +1,33 @@
+enum DocumentKind {
+  id_check
+  contract
+  certificate
+  other
+
+  @@map("document_kind")
+}
+
+/// A file about one employee. The bytes are not here, DocumentStorage in the API keeps them.
+model Document {
+  id         String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId  String       @map("company_id") @db.Uuid
+  employeeId String       @map("employee_id") @db.Uuid
+  kind       DocumentKind
+  /// Opening it also needs `compensation.read`. Always true for a contract.
+  aboutPay   Boolean      @map("about_pay")
+  /// For the person who downloads it. Never part of a path.
+  fileName   String       @map("file_name")
+  /// Found by looking at the content.
+  mediaType  String       @map("media_type")
+  sizeBytes  Int          @map("size_bytes")
+  /// Where the bytes are. The storage makes it up, so it says nothing about the person.
+  storageKey String       @unique @map("storage_key")
+  uploadedBy String       @map("uploaded_by") @db.Uuid
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [companyId, employeeId], references: [companyId, id])
+  uploader User     @relation(fields: [companyId, uploadedBy], references: [companyId, id])
+
+  @@index([companyId, employeeId, id])
+  @@map("documents")
+}

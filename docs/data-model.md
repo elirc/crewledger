@@ -194,6 +194,17 @@ differ when a colleague stood in, which `approval_delegations` allows for a rang
 `due_at` is worked out when a step gets its assignee. A job moves overdue steps to someone
 above and clears it, so that a step moves at most once.
 
+### Documents
+
+`documents` says whose a file is, what kind it is and what to call it. The bytes are not in the
+database: `DocumentStorage` in the `lifecycle` module keeps them, for now in a folder
+(`DOCUMENT_DIR`). `storage_key` is made up by the storage and never contains something a person
+typed. `media_type` comes from the first bytes of the file, not from its name.
+
+`about_pay` decides whether `document.read` is enough, see
+[ways around the matrix](permissions.md#ways-around-the-matrix). A check in the database makes
+sure that a contract always has it.
+
 ### Audit log
 
 `audit_log` is written by `AuditService` only, in the transaction of the change. Company admins

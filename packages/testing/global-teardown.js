@@ -1,5 +1,6 @@
+const { rmSync } = require('node:fs');
 const { Client } = require('pg');
-const { adminUrl, prefix } = require('./names');
+const { adminUrl, documentsDir, prefix } = require('./names');
 
 module.exports = async () => {
   const admin = new Client({ connectionString: adminUrl });
@@ -9,4 +10,5 @@ module.exports = async () => {
   ]);
   for (const { datname } of rows) await admin.query(`DROP DATABASE "${datname}" WITH (FORCE)`);
   await admin.end();
+  rmSync(documentsDir, { recursive: true, force: true });
 };

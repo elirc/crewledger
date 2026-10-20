@@ -4,5 +4,6 @@ export * from './common';
 export * from './companies';
 export * from './identity';
 export * from './leave';
+export * from './lifecycle';
 export * from './org';
 export * from './people';

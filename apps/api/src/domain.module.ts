@@ -5,6 +5,7 @@ import { CompaniesModule } from './modules/companies';
 import { IdentityModule } from './modules/identity';
 import { IntegrationsModule } from './modules/integrations';
 import { LeaveModule } from './modules/leave';
+import { LifecycleModule } from './modules/lifecycle';
 import { OrgModule } from './modules/org';
 import { PeopleModule } from './modules/people';
 
@@ -17,6 +18,7 @@ import { PeopleModule } from './modules/people';
     IdentityModule,
     IntegrationsModule,
     LeaveModule,
+    LifecycleModule,
     OrgModule,
     PeopleModule,
   ],

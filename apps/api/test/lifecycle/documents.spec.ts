@@ -1,0 +1,309 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { MAX_DOCUMENT_BYTES, type EmployeeDocument } from '@crewledger/contracts';
+import { AuditService } from '../../src/modules/audit';
+import { startApp, type TestApp } from '../app';
+import { fernhill, type Fernhill, type Person } from '../approvals/fernhill';
+
+const pdf = Buffer.from('%PDF-1.7\n1 0 obj\n%%EOF\n');
+const png = Buffer.from('\x89PNG\r\n\x1a\n\0\0\0\rIHDR', 'latin1');
+
+describe('documents', () => {
+  let t: TestApp;
+  // Petra works in the warehouse, which Sol looks after as an HR partner. Hana is her manager,
+  // Greta is a payroll admin and Ines a company admin.
+  let f: Fernhill;
+
+  beforeAll(async () => {
+    t = await startApp();
+  });
+  afterAll(() => t.stop());
+  beforeEach(async () => {
+    await t.reset();
+    f = await fernhill(t);
+  });
+
+  type Client = Person['client'];
+  const listUrl = (person: Person) => `/api/app/employees/${person.employee.id}/documents`;
+  const downloadUrl = (id: string) => `/api/app/documents/${id}/download`;
+
+  const upload = (
+    client: Client,
+    about: Person,
+    fields: Record<string, string>,
+    content = pdf,
+    filename = 'file.pdf',
+  ) => client.post(listUrl(about)).field(fields).attach('file', content, { filename });
+
+  /** Sol adds a document about Petra. */
+  const given = async (kind: string, more: Record<string, string> = {}) => {
+    const res = await upload(f.sol.client, f.petra, { kind, ...more }).expect(201);
+    return res.body as EmployeeDocument;
+  };
+  const kindsSeenBy = async (client: Client, about = f.petra) => {
+    const res = await client.get(listUrl(about)).expect(200);
+    return (res.body.items as EmployeeDocument[]).map((document) => document.kind);
+  };
+  const storedFiles = async () => {
+    try {
+      return await readdir(join(process.env.DOCUMENT_DIR!, f.companyId));
+    } catch {
+      return [];
+    }
+  };
+  const bothAdmins = () =>
+    f.person('Yusuf', f.marta, { roles: ['company_admin', 'payroll_admin'] });
+
+  it('are uploaded, listed and downloaded again as an attachment', async () => {
+    const res = await upload(
+      f.sol.client,
+      f.petra,
+      { kind: 'certificate' },
+      png,
+      'Zeugnis 证书.jpeg',
+    ).expect(201);
+    expect(res.body).toEqual({
+      id: expect.any(String),
+      employeeId: f.petra.employee.id,
+      kind: 'certificate',
+      aboutPay: false,
+      fileName: 'Zeugnis 证书.png',
+      mediaType: 'image/png',
+      sizeBytes: png.length,
+      uploadedAt: expect.any(String),
+      uploadedBy: { id: f.sol.user.id, name: f.sol.user.displayName },
+    });
+    const list = await f.petra.client.get(listUrl(f.petra)).expect(200);
+    expect(list.body).toEqual({ items: [res.body], canUpload: true, canUploadAboutPay: true });
+
+    const file = await f.petra.client
+      .get(downloadUrl(res.body.id))
+      .responseType('blob')
+      .expect(200);
+    expect(file.body).toEqual(png);
+    expect(file.headers).toMatchObject({
+      'content-type': 'image/png',
+      'content-length': String(png.length),
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'private, no-store',
+    });
+    expect(file.headers['content-disposition']).toBe(
+      `attachment; filename="Zeugnis ??.png"; filename*=UTF-8''Zeugnis%20%E8%AF%81%E4%B9%A6.png`,
+    );
+  });
+
+  it('are listed with the newest first', async () => {
+    await given('id_check');
+    await given('contract');
+    await given('other');
+    expect(await kindsSeenBy(f.petra.client)).toEqual(['other', 'contract', 'id_check']);
+  });
+
+  it('get a name on disk that has nothing to do with the one they came with', async () => {
+    await upload(f.petra.client, f.petra, { kind: 'other' }, pdf, 'Petra secret.pdf').expect(201);
+    const files = await storedFiles();
+    expect(files).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/)]);
+    const path = join(process.env.DOCUMENT_DIR!, f.companyId, files[0]!);
+    expect(await readFile(path)).toEqual(pdf);
+    const row = await t.prisma.document.findFirstOrThrow();
+    expect(row).toMatchObject({
+      storageKey: `${f.companyId}/${files[0]}`,
+      fileName: 'Petra secret.pdf',
+    });
+  });
+
+  it('are recorded in the audit log without the name of the file', async () => {
+    const res = await upload(
+      f.sol.client,
+      f.petra,
+      { kind: 'contract' },
+      pdf,
+      'Petra earns a lot.pdf',
+    ).expect(201);
+    const entries = await t.prisma.auditEntry.findMany();
+    expect(entries).toEqual([
+      expect.objectContaining({
+        companyId: f.companyId,
+        actorId: f.sol.user.id,
+        action: 'document.uploaded',
+        targetType: 'document',
+        targetId: res.body.id,
+        details: { employeeId: f.petra.employee.id, kind: 'contract', aboutPay: true },
+      }),
+    ]);
+    expect(JSON.stringify(entries)).not.toContain('Petra');
+  });
+
+  it('leave nothing behind when they cannot be saved', async () => {
+    const record = jest.spyOn(t.app.get(AuditService), 'record');
+    record.mockRejectedValueOnce(new Error('the database went away'));
+    await upload(f.sol.client, f.petra, { kind: 'other' }).expect(500);
+    record.mockRestore();
+    expect(await t.prisma.document.count()).toBe(0);
+    expect(await storedFiles()).toEqual([]);
+  });
+
+  describe('that say nothing about pay', () => {
+    it('are open to the person, their HR partner and company admins', async () => {
+      const { id } = await given('id_check');
+      for (const { client } of [f.petra, f.sol, f.ines]) {
+        expect(await kindsSeenBy(client)).toEqual(['id_check']);
+        await client.get(downloadUrl(id)).expect(200);
+        await upload(client, f.petra, { kind: 'other' }).expect(201);
+        await t.prisma.document.deleteMany({ where: { kind: 'other' } });
+      }
+    });
+
+    it('are closed to managers, payroll admins and colleagues', async () => {
+      const { id } = await given('id_check');
+      const luis = await f.person('Luis', f.hana);
+      const files = await storedFiles();
+      for (const { client } of [f.hana, f.greta, luis]) {
+        await client.get(listUrl(f.petra)).expect(403);
+        await client.get(downloadUrl(id)).expect(403);
+        await upload(client, f.petra, { kind: 'other' }).expect(403);
+      }
+      expect(await storedFiles()).toEqual(files);
+    });
+
+    it('are closed to the HR partner of another department', async () => {
+      const { id } = await given('id_check');
+      const elsewhere = await t.make.department(f.companyId);
+      const partner = await t.as(
+        await t.make.user(f.companyId, { roles: ['hr_partner'], hrDepartmentIds: [elsewhere.id] }),
+      );
+      await partner.get(listUrl(f.petra)).expect(403);
+      await partner.get(downloadUrl(id)).expect(403);
+      await upload(partner, f.petra, { kind: 'other' }).expect(403);
+    });
+  });
+
+  describe('about pay', () => {
+    it('are open to the person and to whoever may see their pay and their documents', async () => {
+      const { id } = await given('contract');
+      for (const { client } of [f.petra, f.sol, await bothAdmins()]) {
+        expect(await kindsSeenBy(client)).toEqual(['contract']);
+        await client.get(downloadUrl(id)).expect(200);
+      }
+    });
+
+    it('do not show up for a company admin, who cannot open or add one either', async () => {
+      const { id } = await given('contract');
+      await given('id_check');
+      const list = await f.ines.client.get(listUrl(f.petra)).expect(200);
+      expect(list.body).toMatchObject({
+        items: [{ kind: 'id_check' }],
+        canUpload: true,
+        canUploadAboutPay: false,
+      });
+      expect(list.text).not.toContain(id);
+      // The audit log gives away the ID, so knowing it must not be enough.
+      const res = await f.ines.client.get(downloadUrl(id)).expect(403);
+      expect(res.body.code).toBe('forbidden');
+
+      const files = await storedFiles();
+      await upload(f.ines.client, f.petra, { kind: 'contract' }).expect(403);
+      await upload(f.ines.client, f.petra, { kind: 'other', aboutPay: 'true' }).expect(403);
+      expect(await storedFiles()).toEqual(files);
+      expect(await t.prisma.document.count()).toBe(2);
+    });
+
+    it('stay closed to payroll admins and managers, who see pay but no documents', async () => {
+      const { id } = await given('contract');
+      for (const { client } of [f.greta, f.hana]) {
+        await client.get(listUrl(f.petra)).expect(403);
+        await client.get(downloadUrl(id)).expect(403);
+        await upload(client, f.petra, { kind: 'contract' }).expect(403);
+      }
+    });
+
+    it('can be of any kind, and a contract always is', async () => {
+      const letter = await given('other', { aboutPay: 'true' });
+      const contract = await given('contract', { aboutPay: 'false' });
+      expect([letter.aboutPay, contract.aboutPay]).toEqual([true, true]);
+      expect(await kindsSeenBy(f.ines.client)).toEqual([]);
+      await f.ines.client.get(downloadUrl(letter.id)).expect(403);
+    });
+
+    it('include their own for a company admin, like for everyone else', async () => {
+      await upload(f.ines.client, f.ines, { kind: 'contract' }).expect(201);
+      expect(await kindsSeenBy(f.ines.client, f.ines)).toEqual(['contract']);
+      // Ines works in the office, which nobody looks after.
+      await f.sol.client.get(listUrl(f.ines)).expect(403);
+    });
+
+    // Decision D12 in docs/decisions-log.md.
+    it('of someone who left from an archived department need both admin roles', async () => {
+      const fax = await t.make.department(f.companyId, { name: 'Fax room' });
+      const gone = await f.person('Dele', f.marta, { departmentId: fax.id, endDate: '2025-03-01' });
+      const { body } = await upload(gone.client, gone, { kind: 'contract' }).expect(201);
+      await t.prisma.department.update({ where: { id: fax.id }, data: { archivedAt: new Date() } });
+
+      for (const { client } of [gone, await bothAdmins()]) {
+        expect(await kindsSeenBy(client, gone)).toEqual(['contract']);
+        await client.get(downloadUrl(body.id)).expect(200);
+      }
+      for (const { client } of [f.ines, f.greta, f.sol]) {
+        await client.get(downloadUrl(body.id)).expect(403);
+      }
+    });
+  });
+
+  it('do not exist for another company, or for a guest', async () => {
+    const { id } = await given('id_check');
+    const other = await fernhill(t);
+    for (const { client } of [other.ines, other.sol, other.petra]) {
+      await client.get(listUrl(f.petra)).expect(404);
+      await client.get(downloadUrl(id)).expect(404);
+      await upload(client, f.petra, { kind: 'other' }).expect(404);
+    }
+    await t.http().get(listUrl(f.petra)).expect(401);
+    await t.http().get(downloadUrl(id)).expect(401);
+    await t.http().post(listUrl(f.petra)).field('kind', 'other').expect(401);
+    expect(await t.prisma.document.count()).toBe(1);
+  });
+
+  describe('are refused', () => {
+    afterEach(async () => {
+      expect(await t.prisma.document.count()).toBe(0);
+      expect(await storedFiles()).toEqual([]);
+    });
+
+    it.each([
+      ['a web page', Buffer.from('<html><script>alert(1)</script></html>')],
+      ['a program', Buffer.from('MZ\x90\0', 'latin1')],
+      ['nothing', Buffer.alloc(0)],
+    ])('when they are %s that calls itself a PDF', async (_, content) => {
+      const res = await f.sol.client
+        .post(listUrl(f.petra))
+        .field('kind', 'other')
+        .attach('file', content, { filename: 'form.pdf', contentType: 'application/pdf' })
+        .expect(422);
+      expect(res.body).toMatchObject({ code: 'unsupported_file', errors: [{ path: 'file' }] });
+    });
+
+    it('above 10 MB', async () => {
+      const content = Buffer.alloc(MAX_DOCUMENT_BYTES + 1, ' ');
+      pdf.copy(content);
+      const res = await upload(f.sol.client, f.petra, { kind: 'other' }, content).expect(413);
+      expect(res.body).toMatchObject({ code: 'file_too_large', errors: [{ path: 'file' }] });
+    });
+
+    it('without a file, or with fields that do not fit', async () => {
+      const post = () => f.sol.client.post(listUrl(f.petra));
+      const empty = await post().field('kind', 'other').expect(422);
+      expect(empty.body).toMatchObject({ code: 'validation_failed', errors: [{ path: 'file' }] });
+      await post().send({ kind: 'other' }).expect(422);
+      await upload(f.sol.client, f.petra, { kind: 'payslip' }).expect(422);
+      await upload(f.sol.client, f.petra, { kind: 'other', aboutPay: 'maybe' }).expect(422);
+      await upload(f.sol.client, f.petra, { kind: 'other', uploadedBy: 'x' }).expect(422);
+    });
+  });
+
+  it('may have exactly 10 MB', async () => {
+    const content = Buffer.alloc(MAX_DOCUMENT_BYTES, ' ');
+    pdf.copy(content);
+    const res = await upload(f.sol.client, f.petra, { kind: 'other' }, content).expect(201);
+    expect(res.body.sizeBytes).toBe(10_485_760);
+  });
+});

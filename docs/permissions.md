@@ -161,7 +161,9 @@ A company admin sees nobody's pay, and also manages things that could open it. S
   admin can do that too. They know the amount they typed in, and cannot look it up later.
 - **API keys.** No scope of the public API returns a named person's pay.
 - **Documents.** A document marked as being about pay, such as a contract, also needs
-  `compensation.read`.
+  `compensation.read`, to add it as well as to open it. Without it, the document is not in the
+  list either. A contract always has the mark. A company admin alone can therefore neither add
+  nor open one.
 - **Audit log.** It records that pay changed and who changed it, never the amount.
 
 ## Approvals

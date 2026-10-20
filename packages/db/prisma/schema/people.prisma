@@ -57,6 +57,7 @@ model Employee {
   reports       ManagerAssignment[]  @relation("manager")
   compensation  CompensationRecord[]
   approvals     ApprovalRequest[]
+  documents     Document[]
   leaveAccounts LeaveAccount[]
 
   @@unique([companyId, id])

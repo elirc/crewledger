@@ -35,8 +35,7 @@ interface FormFile {
 }
 
 const receiveFile = FileInterceptor('file', {
-  // The parser already gives up when a file reaches the limit, and exactly 10 MB is fine.
-  limits: { fileSize: MAX_DOCUMENT_BYTES + 1, files: 1, fields: 10, fieldSize: 1_000 },
+  limits: { fileSize: MAX_DOCUMENT_BYTES, files: 1, fields: 10, fieldSize: 1_000 },
   // Browsers send names in UTF-8. The parser would read them as Latin-1.
   defParamCharset: 'utf8',
 });

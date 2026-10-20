@@ -7,6 +7,10 @@ import { HomePage } from './home/HomePage';
 import { SignInPage } from './identity/SignInPage';
 import { OrgChartPage } from './org/OrgChartPage';
 import { DirectoryPage } from './people/DirectoryPage';
+import { JobPage } from './people/JobPage';
+import { ManagerPage } from './people/ManagerPage';
+import { PayPage } from './people/PayPage';
+import { ProfileLayout } from './people/ProfileLayout';
 import { ProfilePage } from './people/ProfilePage';
 import { CompanyPage } from './settings/CompanyPage';
 import { DepartmentsPage } from './settings/DepartmentsPage';
@@ -27,7 +31,16 @@ export const routes: RouteObject[] = [
       { index: true, element: <HomePage /> },
       { path: 'org', element: <OrgChartPage /> },
       { path: 'people', element: <DirectoryPage /> },
-      { path: 'people/:id', element: <ProfilePage /> },
+      {
+        path: 'people/:id',
+        element: <ProfileLayout />,
+        children: [
+          { index: true, element: <ProfilePage /> },
+          { path: 'job', element: <JobPage /> },
+          { path: 'manager', element: <ManagerPage /> },
+          { path: 'pay', element: <PayPage /> },
+        ],
+      },
       {
         path: 'settings/company',
         element: (

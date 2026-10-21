@@ -33,7 +33,11 @@ describe('documents', () => {
     fields: Record<string, string>,
     content = pdf,
     filename = 'file.pdf',
-  ) => client.post(listUrl(about)).field(fields).attach('file', content, { filename });
+  ) =>
+    client
+      .post(listUrl(about))
+      .field({ aboutPay: 'false', ...fields })
+      .attach('file', content, { filename });
 
   /** Sol adds a document about Petra. */
   const given = async (kind: string, more: Record<string, string> = {}) => {
@@ -221,6 +225,12 @@ describe('documents', () => {
       const letter = await given('other', { aboutPay: 'true' });
       const contract = await given('contract', { aboutPay: 'false' });
       expect([letter.aboutPay, contract.aboutPay]).toEqual([true, true]);
+      const res = await f.sol.client
+        .post(listUrl(f.petra))
+        .field('kind', 'contract')
+        .attach('file', pdf, { filename: 'file.pdf' })
+        .expect(201);
+      expect(res.body.aboutPay).toBe(true);
       expect(await kindsSeenBy(f.ines.client)).toEqual([]);
       await f.ines.client.get(downloadUrl(letter.id)).expect(403);
     });
@@ -236,10 +246,11 @@ describe('documents', () => {
     it('of someone who left from an archived department need both admin roles', async () => {
       const fax = await t.make.department(f.companyId, { name: 'Fax room' });
       const gone = await f.person('Dele', f.marta, { departmentId: fax.id, endDate: '2025-03-01' });
-      const { body } = await upload(gone.client, gone, { kind: 'contract' }).expect(201);
+      const both = await bothAdmins();
+      const { body } = await upload(both.client, gone, { kind: 'contract' }).expect(201);
       await t.prisma.department.update({ where: { id: fax.id }, data: { archivedAt: new Date() } });
 
-      for (const { client } of [gone, await bothAdmins()]) {
+      for (const { client } of [gone, both]) {
         expect(await kindsSeenBy(client, gone)).toEqual(['contract']);
         await client.get(downloadUrl(body.id)).expect(200);
       }
@@ -276,7 +287,7 @@ describe('documents', () => {
     ])('when they are %s that calls itself a PDF', async (_, content) => {
       const res = await f.sol.client
         .post(listUrl(f.petra))
-        .field('kind', 'other')
+        .field({ kind: 'other', aboutPay: 'false' })
         .attach('file', content, { filename: 'form.pdf', contentType: 'application/pdf' })
         .expect(422);
       expect(res.body).toMatchObject({ code: 'unsupported_file', errors: [{ path: 'file' }] });
@@ -291,12 +302,24 @@ describe('documents', () => {
 
     it('without a file, or with fields that do not fit', async () => {
       const post = () => f.sol.client.post(listUrl(f.petra));
-      const empty = await post().field('kind', 'other').expect(422);
+      const empty = await post().field({ kind: 'other', aboutPay: 'false' }).expect(422);
       expect(empty.body).toMatchObject({ code: 'validation_failed', errors: [{ path: 'file' }] });
-      await post().send({ kind: 'other' }).expect(422);
+      await post().send({ kind: 'other', aboutPay: 'false' }).expect(422);
       await upload(f.sol.client, f.petra, { kind: 'payslip' }).expect(422);
       await upload(f.sol.client, f.petra, { kind: 'other', aboutPay: 'maybe' }).expect(422);
       await upload(f.sol.client, f.petra, { kind: 'other', uploadedBy: 'x' }).expect(422);
+    });
+
+    it('when nobody says whether they are about pay', async () => {
+      const res = await f.sol.client
+        .post(listUrl(f.petra))
+        .field('kind', 'other')
+        .attach('file', pdf, { filename: 'file.pdf' })
+        .expect(422);
+      expect(res.body).toMatchObject({
+        code: 'validation_failed',
+        errors: [{ path: 'aboutPay' }],
+      });
     });
   });
 

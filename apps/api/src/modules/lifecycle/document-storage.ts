@@ -38,8 +38,15 @@ export class LocalDocumentStorage extends DocumentStorage {
     const key = `${companyId}/${randomUUID()}`;
     const path = this.pathOf(key);
     await mkdir(dirname(path), { recursive: true });
-    // wx refuses to write over a file that exists.
-    await writeFile(path, content, { flag: 'wx', mode: 0o600 });
+    try {
+      // wx refuses to write over a file that exists.
+      await writeFile(path, content, { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      // When the disk is full, the part that did fit is still there, and nobody else knows the
+      // key. A file that was there already is not ours.
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') await rm(path, { force: true });
+      throw error;
+    }
     return key;
   }
 

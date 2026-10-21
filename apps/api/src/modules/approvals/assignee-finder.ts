@@ -20,9 +20,7 @@ export class AssigneeFinder {
    */
   async find(db: Db, request: Request, kind: ApprovalStepKind, today: Day): Promise<Colleague> {
     const { companyId } = request;
-    const approvers = await this.approversOf(db, request);
-    const others = <T extends Colleague>(people: T[]) =>
-      people.filter((person) => !isOwn(request, person) && !approvers.has(person.userId));
+    const others = await exceptInvolved(db, request);
 
     const employeeId = await this.subjectOf(db, companyId, request);
     const line = employeeId
@@ -49,14 +47,6 @@ export class AssigneeFinder {
     );
   }
 
-  private async approversOf(db: Db, { id, companyId }: Request): Promise<Set<string | null>> {
-    const steps = await db.approvalStep.findMany({
-      where: { companyId, requestId: id, status: 'approved' },
-      select: { assigneeId: true },
-    });
-    return new Set(steps.map((step) => step.assigneeId));
-  }
-
   /** Whose manager and department count: the person it is about, or else who asks. */
   private async subjectOf(db: Db, companyId: string, request: Parties): Promise<string | null> {
     if (request.aboutEmployeeId) return request.aboutEmployeeId;
@@ -74,6 +64,25 @@ export class AssigneeFinder {
     if (kind !== 'hr_partner') return this.directory.holdersOf(db, companyId, kind, today);
     return employeeId ? this.directory.hrPartnersOf(db, companyId, employeeId, today) : [];
   }
+}
+
+/** Everyone who approved a step of a request, and everyone in whose place somebody did. */
+export async function approversOf(
+  db: Db,
+  { id, companyId }: Pick<ApprovalRequest, 'id' | 'companyId'>,
+): Promise<Set<string | null>> {
+  const steps = await db.approvalStep.findMany({
+    where: { companyId, requestId: id, status: 'approved' },
+    select: { assigneeId: true, decidedBy: true },
+  });
+  return new Set(steps.flatMap((step) => [step.assigneeId, step.decidedBy]));
+}
+
+/** Leaves out the people a request belongs to and those who approved it already. */
+async function exceptInvolved(db: Db, request: Request) {
+  const approvers = await approversOf(db, request);
+  return <T extends Colleague>(people: T[]) =>
+    people.filter((person) => !isOwn(request, person) && !approvers.has(person.userId));
 }
 
 /** The one with the fewest steps waiting. Between equals, the first in the list. */

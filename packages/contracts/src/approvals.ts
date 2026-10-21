@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema, pageQuerySchema, type Page } from './common';
+import { daySchema, idSchema, pageQuerySchema, type Page } from './common';
 
 /** What can go through a chain. A new one also needs a default chain in the approvals module. */
 export const approvalSubjectTypeSchema = z.enum([
@@ -33,6 +33,8 @@ export const approvalPolicyStepSchema = z.strictObject({
   when: z
     .strictObject({ fact: approvalFactSchema, above: z.number().int().min(0).max(1_000_000) })
     .optional(),
+  /** Working hours until an undecided step goes to someone above. Without it, it waits. */
+  escalateAfterHours: z.number().int().min(1).max(400).optional(),
 });
 export type ApprovalPolicyStep = z.infer<typeof approvalPolicyStepSchema>;
 
@@ -90,7 +92,13 @@ export const approvalStepSchema = z.object({
   status: z.enum(['upcoming', 'waiting', 'approved', 'rejected', 'skipped']),
   /** Null until it is the step's turn. */
   assignee: personSchema.nullable(),
+  /** Who had it before, if it was not decided in time. */
+  escalatedFrom: personSchema.nullable(),
+  /** When it goes to someone above the assignee, if it does. */
+  dueAt: z.iso.datetime().nullable(),
   decidedAt: z.iso.datetime().nullable(),
+  /** The assignee, or the colleague who stood in for them. */
+  decidedBy: personSchema.nullable(),
   /** Left out for an approver whose part is over, unless they wrote it. */
   comment: z.string().nullable().optional(),
 });
@@ -109,6 +117,38 @@ export const approvalSchema = z.object({
   steps: z.array(approvalStepSchema),
   /** The step that waits for the reader or that they decided. Null for what they sent. */
   stepId: idSchema.nullable(),
+  /** The assignee of that step, when it is not the reader. Show it as "for Hana Brook". */
+  onBehalfOf: personSchema.nullable(),
 });
 export type Approval = z.infer<typeof approvalSchema>;
 export type ApprovalPage = Page<Approval>;
+
+export const createApprovalDelegationSchema = z
+  .strictObject({
+    /** The colleague who decides in your place. */
+    employeeId: idSchema,
+    from: daySchema,
+    /** The first day it is over. */
+    to: daySchema,
+    /** Leave it out to hand over every kind of request. */
+    subjectType: approvalSubjectTypeSchema.nullable().default(null),
+  })
+  .refine(({ from, to }) => from < to, {
+    path: ['to'],
+    message: 'Choose a day after the first one',
+  });
+export type CreateApprovalDelegation = z.infer<typeof createApprovalDelegationSchema>;
+
+export const approvalDelegationSchema = z.object({
+  id: idSchema,
+  delegator: personSchema,
+  delegate: personSchema,
+  from: daySchema,
+  to: daySchema,
+  subjectType: approvalSubjectTypeSchema.nullable(),
+});
+export type ApprovalDelegationDetails = z.infer<typeof approvalDelegationSchema>;
+
+export interface ApprovalDelegationList {
+  items: ApprovalDelegationDetails[];
+}

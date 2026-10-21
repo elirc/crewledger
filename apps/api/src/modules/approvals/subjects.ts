@@ -4,6 +4,7 @@ import type {
   ApprovalSubjectType,
 } from '@crewledger/contracts';
 import type { AssignedRole } from '@crewledger/db';
+import type { Role } from '@crewledger/permissions';
 
 interface Requirement {
   /** Someone with this role has to agree, on the day they decide, and nobody can stand in. */
@@ -34,3 +35,11 @@ const SUBJECTS: Record<ApprovalSubjectType, SubjectRules> = {
 
 /** `subject_type` is text in the database, and only `start` writes it. */
 export const rulesFor = (subjectType: string) => SUBJECTS[subjectType as ApprovalSubjectType];
+
+/** The steps that nobody with only these roles may decide, not even when they were asked. */
+export const closedTo = (roles: Role[]) =>
+  Object.entries(SUBJECTS).flatMap(([subjectType, { required }]) =>
+    required && !roles.includes(required.kind)
+      ? [{ kind: required.kind, request: { subjectType } }]
+      : [],
+  );

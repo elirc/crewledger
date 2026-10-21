@@ -149,6 +149,12 @@ them, and they still need the role on the day they decide. For everything else, 
 with the person who was asked, even if their role or their team changes before they decide.
 Someone who has left can no longer decide at all.
 
+Anyone can let a colleague decide in their place, for a range of days and for all requests or
+one kind. The delegate sees what the approver would see, including the amounts in a pay change
+that waits, and only for as long as it does. They cannot pass it on, and it ends when the
+person who gave it leaves. A decision records both people, and so does the audit log when a
+delegation is made or ended.
+
 Approvers can leave a comment. The requester sees it, and so does whoever has to decide next.
 An approver who is done sees only their own, because a comment may say something about pay.
 

@@ -229,13 +229,17 @@ describe('approvals', () => {
           requestedBy: name(f.petra),
           requestedAt: expect.any(String),
           stepId: items[0]!.steps[0]!.id,
+          onBehalfOf: null,
           steps: [
             {
               id: expect.any(String),
               kind: 'line_manager',
               status: 'waiting',
               assignee: name(f.hana),
+              escalatedFrom: null,
+              dueAt: expect.any(String),
               decidedAt: null,
+              decidedBy: null,
               comment: null,
             },
           ],

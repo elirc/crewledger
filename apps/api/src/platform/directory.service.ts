@@ -85,9 +85,23 @@ export class DirectoryService {
     return this.usable(db, companyId, day, { roles: { some: { role } } });
   }
 
+  async accountOf(
+    db: Db,
+    companyId: string,
+    employeeId: string,
+    day: Day,
+  ): Promise<Colleague | null> {
+    return (await this.usable(db, companyId, day, { employeeId }))[0] ?? null;
+  }
+
   /** False once someone has left. Their session keeps working, for their own payslips. */
   async isUsable(db: Db, companyId: string, userId: string, day: Day): Promise<boolean> {
-    return (await this.usable(db, companyId, day, { id: userId })).length > 0;
+    return (await this.usableAmong(db, companyId, [userId], day)).has(userId);
+  }
+
+  async usableAmong(db: Db, companyId: string, userIds: string[], day: Day): Promise<Set<string>> {
+    const people = await this.usable(db, companyId, day, { id: { in: userIds } });
+    return new Set(people.map(({ userId }) => userId));
   }
 
   /** Accounts by ID with their names, whether or not they can still be used. */

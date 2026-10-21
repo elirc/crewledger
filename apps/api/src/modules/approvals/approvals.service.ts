@@ -4,11 +4,9 @@ import type {
   ApprovalFacts,
   ApprovalPage,
   ApprovalQuery,
-  ApprovalStepKind,
   ApprovalSubjectType,
   DecideApproval,
 } from '@crewledger/contracts';
-import type { Day } from '@crewledger/dates';
 import type { ApprovalRequest, Db, Prisma } from '@crewledger/db';
 import type { UserActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
@@ -17,9 +15,11 @@ import { Outbox } from '../../platform/events';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { ApprovalPoliciesService } from './approval-policies.service';
-import { AssigneeFinder } from './assignee-finder';
+import { approversOf } from './assignee-finder';
+import { DelegationsService } from './delegations.service';
 import { isOwn } from './own-request';
-import { rulesFor } from './subjects';
+import { StepsService } from './steps.service';
+import { closedTo } from './subjects';
 
 export interface NewApproval {
   subjectType: ApprovalSubjectType;
@@ -54,7 +54,8 @@ export class ApprovalsService {
     private readonly directory: DirectoryService,
     private readonly outbox: Outbox,
     private readonly policies: ApprovalPoliciesService,
-    private readonly assignees: AssigneeFinder,
+    private readonly steps: StepsService,
+    private readonly delegations: DelegationsService,
   ) {}
 
   /** Returns the ID of the request. A subject has one waiting request at a time. */
@@ -72,14 +73,15 @@ export class ApprovalsService {
     if (!request)
       throw AppError.conflict('approval_waiting', 'This is waiting for approval already');
     await tx.approvalStep.createMany({
-      data: chain.map(({ kind }, index) => ({
+      data: chain.map(({ kind, escalateAfterHours }, index) => ({
         companyId,
         requestId: request.id,
         position: index + 1,
         kind,
+        escalateAfterHours,
       })),
     });
-    await this.advance(tx, request, today);
+    await this.steps.advance(tx, request, today);
     return request.id;
   }
 
@@ -109,16 +111,24 @@ export class ApprovalsService {
   async decide(actor: UserActor, stepId: string, input: DecideApproval): Promise<void> {
     const { companyId, userId, today } = actor;
     await this.prisma.transaction(async (tx) => {
-      const step = await lockStep(tx, companyId, stepId);
+      const step = await this.steps.lock(tx, companyId, stepId);
       if (!step) throw AppError.notFound('The approval step');
-      if (step.assigneeId !== userId || !(await this.mayDecide(tx, actor, step))) {
+      const { request, assignee } = step;
+      if (!assignee || !(await this.mayDecide(tx, actor, { id: stepId })))
         throw AppError.forbidden();
-      }
-      if (isOwn(step.request, { userId, employeeId: actor.employeeId ?? null })) {
+      if (isOwn(request, assignee)) {
         throw new AppError(403, 'own_request', 'Someone else has to decide on your own request');
       }
       if (step.status !== 'waiting') {
         throw AppError.conflict('step_not_waiting', 'This has been decided or withdrawn already');
+      }
+      // Two steps are meant to be two people, also when one stands in for the other.
+      if ((await approversOf(tx, request)).has(userId)) {
+        throw new AppError(
+          403,
+          'already_approved',
+          'You approved an earlier step, so someone else has to decide on this one',
+        );
       }
 
       const approved = input.decision === 'approve';
@@ -127,13 +137,14 @@ export class ApprovalsService {
         data: {
           status: approved ? 'approved' : 'rejected',
           decidedAt: this.clock.now(),
+          decidedBy: userId,
           comment: input.comment || null,
         },
       });
-      if (approved && (await this.advance(tx, step.request, today))) return;
+      if (approved && (await this.steps.advance(tx, request, today))) return;
 
       const outcome = approved ? 'approved' : 'rejected';
-      const { id: requestId, subjectType, subjectId, requestedBy } = step.request;
+      const { id: requestId, subjectType, subjectId, requestedBy } = request;
       await this.close(tx, requestId, outcome);
       await this.outbox.publish(tx, companyId, 'approval.completed', {
         requestId,
@@ -146,26 +157,19 @@ export class ApprovalsService {
   }
 
   /**
-   * Whether the subject waits for this person's decision. For the module that owns it: an
-   * approver of a pay change sees the amounts in it, but only for as long as this is true.
+   * Whether the subject waits for this person, or for someone they stand in for. For the
+   * module that owns it: an approver of a pay change sees the amounts in it, but only for as
+   * long as this is true.
    */
   async isWaitingFor(
     actor: UserActor,
     subjectType: ApprovalSubjectType,
     subjectId: string,
   ): Promise<boolean> {
-    const { companyId, userId } = actor;
-    const db = this.prisma.client;
-    const step = await db.approvalStep.findFirst({
-      where: {
-        companyId,
-        assigneeId: userId,
-        status: 'waiting',
-        request: { subjectType, subjectId },
-      },
-      include: { request: true },
+    return this.mayDecide(this.prisma.client, actor, {
+      status: 'waiting',
+      request: { subjectType, subjectId },
     });
-    return step !== null && this.mayDecide(db, actor, step);
   }
 
   /** What waits comes in the order it was sent, and everything else with the newest first. */
@@ -189,7 +193,7 @@ export class ApprovalsService {
       take,
       include: withSteps,
     });
-    return requests.map((request) => ({ request, stepId: null }));
+    return requests.map((request) => ({ request, stepId: null, assigneeId: null }));
   }
 
   private async assigned(
@@ -199,29 +203,34 @@ export class ApprovalsService {
     take: number,
   ) {
     // These are about other people, and someone who has left has no business with them.
-    if (!(await this.isUsable(this.prisma.client, actor))) return [];
+    const db = this.prisma.client;
+    if (!(await this.isUsable(db, actor))) return [];
+    const { companyId, userId } = actor;
     const waiting = box === 'waiting';
-    const steps = await this.prisma.client.approvalStep.findMany({
-      where: {
-        companyId: actor.companyId,
-        assigneeId: actor.userId,
-        status: waiting ? 'waiting' : { in: ['approved', 'rejected'] },
-        id: waiting ? { gt: cursor } : { lt: cursor },
-      },
+    const steps = await db.approvalStep.findMany({
+      where: waiting
+        ? { AND: [await this.openTo(db, actor), { status: 'waiting', id: { gt: cursor } }] }
+        : {
+            companyId,
+            // Also what a colleague decided for them, so that they can catch up afterwards.
+            OR: [{ decidedBy: userId }, { assigneeId: userId }],
+            status: { in: ['approved', 'rejected'] },
+            id: { lt: cursor },
+          },
       orderBy: { id: waiting ? 'asc' : 'desc' },
       take,
       include: { request: { include: withSteps } },
     });
-    return steps.map((step) => ({ request: step.request, stepId: step.id }));
+    return steps.map(({ id, request, assigneeId }) => ({ request, stepId: id, assigneeId }));
   }
 
   /**
    * A comment can say something about pay, and an approver sees pay only while a request waits
-   * for them. So with `isOver` they get no comments but their own.
+   * for them. So with `isOver` they get no comments but those of their own steps.
    */
   private async describe(
     { companyId, userId }: UserActor,
-    rows: { request: RequestWithSteps; stepId: string | null }[],
+    rows: { request: RequestWithSteps; stepId: string | null; assigneeId: string | null }[],
     isOver: boolean,
   ): Promise<Approval[]> {
     const accounts = await this.directory.accounts(
@@ -229,11 +238,14 @@ export class ApprovalsService {
       companyId,
       rows.flatMap(({ request }) => [
         request.requestedBy,
-        ...request.steps.flatMap((step) => step.assigneeId ?? []),
+        ...request.steps.flatMap((step) =>
+          [step.assigneeId, step.decidedBy, step.escalatedFrom].filter((id) => id !== null),
+        ),
       ]),
     );
     const person = (id: string) => ({ id, name: accounts.get(id)!.name });
-    return rows.map(({ request, stepId }) => ({
+    const anyone = (id: string | null) => (id === null ? null : person(id));
+    return rows.map(({ request, stepId, assigneeId }) => ({
       id: request.id,
       subjectType: request.subjectType as ApprovalSubjectType,
       subjectId: request.subjectId,
@@ -246,35 +258,18 @@ export class ApprovalsService {
         id: step.id,
         kind: step.kind,
         status: step.status,
-        assignee: step.assigneeId ? person(step.assigneeId) : null,
+        assignee: anyone(step.assigneeId),
+        escalatedFrom: anyone(step.escalatedFrom),
+        dueAt: (step.status === 'waiting' && step.dueAt?.toISOString()) || null,
         decidedAt: step.decidedAt?.toISOString() ?? null,
-        ...(!isOver || step.assigneeId === userId ? { comment: step.comment } : {}),
+        decidedBy: anyone(step.decidedBy),
+        ...(!isOver || step.assigneeId === userId || step.decidedBy === userId
+          ? { comment: step.comment }
+          : {}),
       })),
       stepId,
+      onBehalfOf: assigneeId === userId ? null : anyone(assigneeId),
     }));
-  }
-
-  /** Hands the request to the next approver. False when every step has been decided. */
-  private async advance(tx: Db, request: ApprovalRequest, today: Day): Promise<boolean> {
-    const { id: requestId, companyId, subjectId } = request;
-    const next = await tx.approvalStep.findFirst({
-      where: { companyId, requestId, status: 'upcoming' },
-      orderBy: { position: 'asc' },
-    });
-    if (!next) return false;
-    const { userId } = await this.assignees.find(tx, request, next.kind, today);
-    await tx.approvalStep.update({
-      where: { id: next.id },
-      data: { status: 'waiting', assigneeId: userId, activatedAt: this.clock.now() },
-    });
-    await this.outbox.publish(tx, companyId, 'approval.requested', {
-      requestId,
-      stepId: next.id,
-      assigneeId: userId,
-      subjectType: request.subjectType as ApprovalSubjectType,
-      subjectId,
-    });
-    return true;
   }
 
   private async close(tx: Db, requestId: string, status: 'approved' | 'rejected' | 'cancelled') {
@@ -289,36 +284,40 @@ export class ApprovalsService {
   }
 
   /**
+   * The steps of someone, and of the people who let them decide in their place today.
+   *
    * Having been asked is enough, even when someone has a different job by now. Only a role that
-   * the subject insists on has to be there on the day of the decision too.
+   * the subject insists on has to be there on the day of the decision too, for whoever decides.
    */
+  private async openTo(
+    db: Db,
+    { companyId, userId, roles, today }: UserActor,
+  ): Promise<Prisma.ApprovalStepWhereInput> {
+    const delegators = await this.delegations.delegatorsOf(db, companyId, userId, today);
+    return {
+      companyId,
+      OR: [
+        { assigneeId: userId },
+        ...delegators.map(({ userId: assigneeId, subjectType }) => ({
+          assigneeId,
+          request: { subjectType: subjectType ?? undefined },
+        })),
+      ],
+      NOT: closedTo(roles),
+    };
+  }
+
   private async mayDecide(
     db: Db,
     actor: UserActor,
-    step: { kind: ApprovalStepKind; request: ApprovalRequest },
+    which: Prisma.ApprovalStepWhereInput,
   ): Promise<boolean> {
-    const { required } = rulesFor(step.request.subjectType);
-    if (required?.kind === step.kind && !actor.roles.includes(required.kind)) return false;
-    return this.isUsable(db, actor);
+    if (!(await this.isUsable(db, actor))) return false;
+    const where = { AND: [which, await this.openTo(db, actor)] };
+    return (await db.approvalStep.count({ where })) > 0;
   }
 
   private isUsable(db: Db, { companyId, userId, today }: UserActor): Promise<boolean> {
     return this.directory.isUsable(db, companyId, userId, today);
   }
-}
-
-/**
- * Locks the request and then reads the step, so that two decisions, or a decision and a
- * cancellation, happen one after the other and the second one sees the first.
- */
-async function lockStep(tx: Db, companyId: string, stepId: string) {
-  await tx.$queryRaw`
-    SELECT 1 FROM approval_requests
-    WHERE company_id = ${companyId}::uuid
-      AND id = (SELECT request_id FROM approval_steps WHERE id = ${stepId}::uuid)
-    FOR UPDATE`;
-  return tx.approvalStep.findFirst({
-    where: { companyId, id: stepId },
-    include: { request: true },
-  });
 }

@@ -94,7 +94,21 @@ export class DirectoryService {
     return (await this.usable(db, companyId, day, { employeeId }))[0] ?? null;
   }
 
-  /** False once someone has left. Their session keeps working, for their own payslips. */
+  /**
+   * The accounts in every company that are still open although the person has left. Each company
+   * has its own current day.
+   */
+  openAccountsOfLeavers(db: Db, now: Date): Promise<{ companyId: string; employeeId: string }[]> {
+    return db.$queryRaw`
+      SELECT u.company_id AS "companyId", u.employee_id AS "employeeId"
+      FROM users u
+      JOIN companies c ON c.id = u.company_id
+      JOIN employees e ON e.company_id = u.company_id AND e.id = u.employee_id
+      WHERE u.disabled_at IS NULL
+        AND e.end_date <= (${now}::timestamptz AT TIME ZONE c.time_zone)::date`;
+  }
+
+  /** False once someone has left. Their session keeps working until the account is closed. */
   async isUsable(db: Db, companyId: string, userId: string, day: Day): Promise<boolean> {
     return (await this.usableAmong(db, companyId, [userId], day)).has(userId);
   }

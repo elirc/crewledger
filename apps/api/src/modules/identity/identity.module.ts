@@ -5,6 +5,7 @@ import { OrgModule } from '../org';
 import { AttemptLimiter } from './attempt-limiter';
 import { AuthController } from './auth.controller';
 import { IdentityService } from './identity.service';
+import { LeaversService } from './leavers.service';
 import { MeController } from './me.controller';
 import { PasswordService } from './password.service';
 import { SessionsService } from './sessions.service';
@@ -20,6 +21,7 @@ import { UsersService } from './users.service';
   providers: [
     AttemptLimiter,
     IdentityService,
+    LeaversService,
     PasswordService,
     SessionsService,
     SignInService,

@@ -15,17 +15,24 @@ export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
  * The fields that go with an upload. It is a multipart form, because of the file, which has
  * the name `file`. Everything in a form is text, also true and false.
  */
-export const uploadDocumentSchema = z.strictObject({
-  kind: documentKindSchema,
-  /**
-   * Whether the document says something about pay. A contract always counts as if it does.
-   * Then you need `compensation.read` for that person as well, to upload it and to open it.
-   */
-  aboutPay: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((value) => value === 'true'),
-});
+export const uploadDocumentSchema = z
+  .strictObject({
+    kind: documentKindSchema,
+    /**
+     * Whether the document says something about pay. Then you need `compensation.read` for that
+     * person as well, to upload it and to open it. A contract always counts as if it does, so
+     * only there it can be left out.
+     */
+    aboutPay: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+  })
+  // Without a default. Someone who forgets the field would show a pay letter to more people.
+  .refine(({ kind, aboutPay }) => kind === 'contract' || aboutPay !== undefined, {
+    path: ['aboutPay'],
+    message: 'Say whether the document is about pay',
+  });
 export type UploadDocument = z.infer<typeof uploadDocumentSchema>;
 
 export const employeeDocumentSchema = z.object({

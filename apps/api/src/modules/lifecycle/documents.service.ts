@@ -71,7 +71,7 @@ export class DocumentsService {
   ): Promise<EmployeeDocument> {
     const { companyId } = actor;
     const { kind } = input;
-    const aboutPay = kind === 'contract' || input.aboutPay;
+    const aboutPay = kind === 'contract' || input.aboutPay !== false;
     await this.assertMay(actor, 'document.upload', { employeeId, aboutPay });
     const mediaType = mediaTypeOf(file.content);
     if (!mediaType) {

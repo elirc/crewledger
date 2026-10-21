@@ -138,6 +138,53 @@ describe('documents', () => {
     expect(JSON.stringify(entries)).not.toContain('Petra');
   });
 
+  describe('when someone opens them', () => {
+    const opened = () =>
+      t.prisma.auditEntry.findMany({
+        where: { action: 'document.opened' },
+        orderBy: { id: 'asc' },
+      });
+
+    it('are recorded if they show pay or an ID number, and are about someone else', async () => {
+      const contract = await given('contract');
+      const card = await given('id_check');
+      const certificate = await given('certificate');
+      const all = [contract, card, certificate];
+      for (const { id } of all) await f.petra.client.get(downloadUrl(id)).expect(200);
+      expect(await opened()).toEqual([]);
+
+      for (const { id } of all) await f.sol.client.get(downloadUrl(id)).expect(200);
+      await f.ines.client.get(downloadUrl(contract.id)).expect(403);
+      const common = {
+        companyId: f.companyId,
+        actorId: f.sol.user.id,
+        targetType: 'document',
+      };
+      const employeeId = f.petra.employee.id;
+      expect(await opened()).toMatchObject([
+        {
+          ...common,
+          targetId: contract.id,
+          details: { employeeId, kind: 'contract', aboutPay: true },
+        },
+        {
+          ...common,
+          targetId: card.id,
+          details: { employeeId, kind: 'id_check', aboutPay: false },
+        },
+      ]);
+    });
+
+    it('stay closed if that cannot be recorded', async () => {
+      const { id } = await given('contract');
+      const record = jest.spyOn(t.app.get(AuditService), 'record');
+      record.mockRejectedValueOnce(new Error('the database went away'));
+      const res = await f.sol.client.get(downloadUrl(id)).expect(500);
+      record.mockRestore();
+      expect(res.text).not.toContain('PDF');
+    });
+  });
+
   it('leave nothing behind when they cannot be saved', async () => {
     const record = jest.spyOn(t.app.get(AuditService), 'record');
     record.mockRejectedValueOnce(new Error('the database went away'));

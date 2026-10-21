@@ -37,7 +37,8 @@ A cell says **whose** records the role may act on.
 - To change a job, an HR partner has to look after the department someone is in and the one
   they are going to.
 - `employee.read_national_id` shows the whole number. Someone who has only
-  `employee.read_private` sees the last four characters.
+  `employee.read_private` sees the last four characters. A copy of an ID card is the exception,
+  see [ways around the matrix](#ways-around-the-matrix).
 - `contact_details.update` is for people's own contact details. HR changes them with
   `employee.update`. The audit log says which fields changed, and not what was in them.
 - Everyone can see which types of leave there are and how much a year of each is. Changing them
@@ -163,7 +164,12 @@ A company admin sees nobody's pay, and also manages things that could open it. S
 - **Documents.** A document marked as being about pay, such as a contract, also needs
   `compensation.read`, to add it as well as to open it. Without it, the document is not in the
   list either. A contract always has the mark. A company admin alone can therefore neither add
-  nor open one.
+  nor open one. The audit log does tell them that it was added, and by whom.
+- **Copies of ID cards.** An `id_check` shows the whole national ID to everyone who has
+  `document.read` for that person, so also to HR partners and company admins. Someone has to
+  look at the card, and they are the ones who do.
+- **Who looked.** When someone opens a document about pay or a copy of an ID card, and it is not
+  their own, that is in the audit log.
 - **Audit log.** It records that pay changed and who changed it, never the amount.
 
 ## Approvals

@@ -57,9 +57,8 @@ export class IdentityService {
    * in it, so catching the error and carrying on does not work.
    *
    * A closed account still counts, both for the employee record and for the address, which
-   * is unique across companies. So this refuses someone who comes back. Opening the old
-   * account here would silently bring back its password and its roles, and rehiring needs
-   * its own method that removes both.
+   * is unique across companies. So someone who comes back needs another address, and gets a new
+   * account. Opening the old one would silently bring back its password and its roles.
    */
   async createAccount(tx: Db, companyId: string, account: NewAccount): Promise<string> {
     const { employeeId, email, displayName } = account;
@@ -73,7 +72,7 @@ export class IdentityService {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw AppError.conflict(
           'account_exists',
-          'This employee or this email address already has an account',
+          'This employee or this email address already has an account, which may be closed',
         );
       }
       throw error;

@@ -42,7 +42,7 @@ export class DocumentsService {
     private readonly storage: DocumentStorage,
   ) {}
 
-  /** Leaves out the ones about pay for someone who may not open them, also their number. */
+  /** Leaves out the ones about pay for someone who may not open them. */
   async list(actor: UserActor, employeeId: string): Promise<EmployeeDocumentList> {
     await this.access.assert(actor, 'document.read', employeeId);
     const { companyId } = actor;
@@ -109,12 +109,24 @@ export class DocumentsService {
     }
   }
 
+  /**
+   * Some documents show what the rest of the product hides from the same reader: pay, or a whole
+   * ID number. So it is recorded when someone else opens one of those, and before they get it.
+   */
   async open(actor: UserActor, id: string): Promise<OpenDocument> {
     const row = await this.prisma.client.document.findFirst({
       where: { companyId: actor.companyId, id },
     });
     if (!row) throw AppError.notFound('The document');
     await this.assertMay(actor, 'document.read', row);
+    const { companyId, employeeId, kind, aboutPay } = row;
+    if ((aboutPay || kind === 'id_check') && employeeId !== actor.employeeId) {
+      await this.prisma.transaction((tx) => {
+        const target = { type: 'document', id: row.id, companyId };
+        const details = { employeeId, kind, aboutPay };
+        return this.audit.record(tx, actor, 'document.opened', target, details);
+      });
+    }
     return {
       fileName: row.fileName,
       mediaType: row.mediaType as DocumentMediaType,

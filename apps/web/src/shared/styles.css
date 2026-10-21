@@ -682,6 +682,8 @@ main:focus {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
   gap: 0 1rem;
+  /* One of them can have a message below it, and the other one must not grow with it. */
+  align-items: start;
   max-width: 32rem;
 }
 
@@ -855,6 +857,9 @@ html:has(dialog[open]) {
   .table tbody td {
     padding: 0;
     border: 0;
+  }
+
+  .table .align-end {
     text-align: start;
   }
 

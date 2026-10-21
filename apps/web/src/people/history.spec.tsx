@@ -132,7 +132,8 @@ describe('the history', () => {
     const [, now, before] = within(table).getAllByRole('row');
     expect(cellsOf(now!)).toEqual(['No end', '$33,500.00 a year', 'Not paid', 'Today']);
     expect(cellsOf(before!)).toEqual(['31 Mar 2026', '$15.50 an hour', 'Paid', 'Over']);
-    expect(calls.at(-1)?.query.get('kind')).toBe('compensation');
+    const asked = calls.find(({ path }) => path.endsWith('/history'));
+    expect(asked?.query.get('kind')).toBe('compensation');
   });
 
   it('says so when the API refuses it', async () => {

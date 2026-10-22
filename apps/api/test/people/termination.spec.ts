@@ -182,6 +182,12 @@ describe('leaving', () => {
       expect(await rows()).toEqual(ending('2026-12-01'));
     });
 
+    it('is not possible after midnight, also when the request came in before it', async () => {
+      await leave(admin, '2026-12-01').expect(200);
+      itIs('2026-12-01').mockReturnValueOnce(new Date('2026-11-30T23:59:59Z'));
+      expect((await undo().expect(409)).body.code).toBe('already_left');
+    });
+
     it('needs the manager to be there, or another one until the last day', async () => {
       await leave(admin, '2026-12-01').expect(200);
       await leave(admin, '2027-02-01', hana.id).expect(200);
@@ -213,6 +219,28 @@ describe('leaving', () => {
       await admin.post(`/api/app/org/departments/${annex.id}/archive`).expect(204);
       expect((await undo().expect(409)).body.code).toBe('department_archived');
     });
+  });
+
+  it('is recorded and taken back by someone else', async () => {
+    const own = await withRoles(['company_admin'], { employee: petra });
+    expect((await leave(own, '2026-12-01').expect(403)).body.code).toBe('own_employment');
+    await leave(admin, '2026-12-01').expect(200);
+    expect((await own.delete(url()).expect(403)).body.code).toBe('own_employment');
+    const { body } = await own.get(`/api/app/employees/${petra.id}`).expect(200);
+    expect(body.private.endDate).toBe('2026-12-01');
+    expect(body.private).not.toHaveProperty('endReason');
+  });
+
+  it('is refused for the last company admin', async () => {
+    const partner = await withRoles(['hr_partner'], { hrDepartmentIds: [warehouse.id] });
+    await withRoles(['company_admin'], { employee: petra });
+    await t.prisma.userRole.deleteMany({
+      where: { role: 'company_admin', user: { employeeId: null } },
+    });
+    const res = await leave(partner, '2026-12-01').expect(409);
+    expect(res.body.code).toBe('last_company_admin');
+    await withRoles(['company_admin'], { employee: hana });
+    await leave(partner, '2026-12-01').expect(200);
   });
 
   it('is known to the person and to HR, and not to colleagues or the manager', async () => {

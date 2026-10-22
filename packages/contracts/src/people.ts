@@ -49,7 +49,7 @@ export const employeePrivateSchema = z.object({
   nationalId: z.string().nullable(),
   /** The first day someone is not employed any more. */
   endDate: z.string().nullable(),
-  /** Left out for people who may not record it, such as the person. */
+  /** Left out for the person, and for others who may not record it. */
   endReason: endReasonSchema.nullable().optional(),
 });
 export type EmployeePrivate = z.infer<typeof employeePrivateSchema>;

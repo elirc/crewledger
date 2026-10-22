@@ -11,7 +11,7 @@ import type { Db } from '@crewledger/db';
 export interface DomainEvents {
   'employee.hired': { employeeId: string };
   'employee.terminated': { employeeId: string };
-  /** It is this person's turn to decide. Sent once for each step. */
+  /** It is this person's turn to decide. Sent again when a step goes to someone else. */
   'approval.requested': {
     requestId: string;
     stepId: string;

@@ -7,6 +7,7 @@ import { ApprovalsService } from './approvals.service';
 import { AssigneeFinder } from './assignee-finder';
 import { DelegationsController } from './delegations.controller';
 import { DelegationsService } from './delegations.service';
+import { EscalationJob } from './escalation.job';
 import { StepsService } from './steps.service';
 
 @Module({
@@ -17,6 +18,7 @@ import { StepsService } from './steps.service';
     ApprovalPoliciesService,
     AssigneeFinder,
     DelegationsService,
+    EscalationJob,
     StepsService,
   ],
   exports: [ApprovalsService],

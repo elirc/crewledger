@@ -18,10 +18,14 @@ interface SubjectRules {
   required?: Requirement;
 }
 
+/** In working hours, eight a day. */
+const THREE_DAYS = 24;
+
 /** All that approvals knows about what it is approving. */
 const SUBJECTS: Record<ApprovalSubjectType, SubjectRules> = {
+  // Pay does not go to someone else by itself, because each approver gets to see the amounts.
   compensation_change: { defaultSteps: [{ kind: 'hr_partner' }, { kind: 'payroll_admin' }] },
-  leave_request: { defaultSteps: [{ kind: 'line_manager' }] },
+  leave_request: { defaultSteps: [{ kind: 'line_manager', escalateAfterHours: THREE_DAYS }] },
   payroll_run: {
     defaultSteps: [{ kind: 'payroll_admin' }],
     // The requester is never asked, so this is always a second one. See ADR 5.
@@ -30,7 +34,7 @@ const SUBJECTS: Record<ApprovalSubjectType, SubjectRules> = {
       message: 'A payroll run needs the approval of a second payroll admin',
     },
   },
-  timesheet: { defaultSteps: [{ kind: 'line_manager' }] },
+  timesheet: { defaultSteps: [{ kind: 'line_manager', escalateAfterHours: THREE_DAYS }] },
 };
 
 /** `subject_type` is text in the database, and only `start` writes it. */

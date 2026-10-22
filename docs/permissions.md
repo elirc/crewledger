@@ -155,6 +155,10 @@ that waits, and only for as long as it does. They cannot pass it on, and it ends
 person who gave it leaves. A decision records both people, and so does the audit log when a
 delegation is made or ended.
 
+A policy can give a step a number of working hours. If nobody has decided by then, the step
+goes to the nearest manager above the assignee, or else to a company admin, once. The new
+assignee sees what the first one saw, so the default chain for pay changes has no such limit.
+
 Approvers can leave a comment. The requester sees it, and so does whoever has to decide next.
 An approver who is done sees only their own, because a comment may say something about pay.
 

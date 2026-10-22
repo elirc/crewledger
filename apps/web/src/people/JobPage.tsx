@@ -6,7 +6,7 @@ import { FormDialog } from '../shared/FormDialog';
 import { formatHours } from '../shared/hours';
 import { useMe } from '../shared/me';
 import { Button, EmptyState, ErrorMessage, Loading } from '../shared/ui';
-import { ChangedDays, changedDays, useMayChange, withDates } from './dated';
+import { ChangedDays, changedDays, useFirstDay, useMayChange, withDates } from './dated';
 import { JobFields, jobFrom } from './JobFields';
 import { employmentTypeLabels } from './labels';
 import { usePerson } from './ProfileLayout';
@@ -53,10 +53,11 @@ export function JobPage() {
 
 function ChangeDialog({ jobs, onClose }: { jobs: JobEntry[]; onClose: () => void }) {
   const person = usePerson();
-  const today = useMe().today ?? '';
   const reload = useReloadPeople();
-  // They come newest first. Someone who has not started yet only has jobs that are to come.
-  const [current] = useState(() => jobs.find((job) => job.effectiveFrom <= today) ?? jobs.at(-1));
+  const first = useFirstDay(person);
+  // The API gets the whole job. What nobody touches has to be what is true on the first day, or
+  // a change of hours would take back a promotion that is planned before it. Newest first.
+  const start = jobs.find((job) => job.effectiveFrom <= first.day) ?? jobs.at(-1);
   return (
     <FormDialog
       title={`Change the job of ${person.firstName} ${person.lastName}`}
@@ -68,8 +69,14 @@ function ChangeDialog({ jobs, onClose }: { jobs: JobEntry[]; onClose: () => void
         await reload();
       }}
     >
-      <ChangedDays person={person} entries={jobs} describe={describe} />
-      <JobFields job={current} />
+      <ChangedDays person={person} first={first} entries={jobs} describe={describe} />
+      {start && (
+        <p className="muted" role="status">
+          Starts with the job on the first day: {describe(start)}.
+        </p>
+      )}
+      {/* The fields only look at the job once, so another one needs new fields. */}
+      <JobFields key={start?.effectiveFrom} job={start} />
     </FormDialog>
   );
 }

@@ -208,6 +208,44 @@ describe('changing a job', () => {
     });
   });
 
+  it('starts with the job on the first day, so that a plan before it stays', async () => {
+    const calls = await change(planned);
+    expect(screen.getByText(/^Starts with the job/)).toHaveTextContent('Picker, Warehouse.');
+    const first = screen.getByLabelText('First day');
+    fireEvent.change(first, { target: { value: '2027-01-01' } });
+    expect(screen.getByText(/^Starts with the job/)).toHaveTextContent('Packer, Warehouse.');
+    const hours = screen.getByLabelText('Hours a week');
+    expect(hours).toHaveValue('37.5');
+    await userEvent.clear(hours);
+    await userEvent.type(hours, '20');
+    // What is typed stays as long as the day is in the same job, also on the way to it.
+    fireEvent.change(first, { target: { value: '0002-02-01' } });
+    fireEvent.change(first, { target: { value: '2027-02-01' } });
+    await save();
+    await dialogIsGone();
+    expect(calls.find(({ method }) => method === 'POST')?.body).toMatchObject({
+      effectiveFrom: '2027-02-01',
+      positionId: 'packer',
+      weeklyMinutes: 1200,
+    });
+  });
+
+  it('names a plan that starts on the first day itself', async () => {
+    await change(planned);
+    const first = screen.getByLabelText('First day');
+    fireEvent.change(first, { target: { value: '2026-12-01' } });
+    expect(screen.getByText('Packer, Warehouse from 1 Dec 2026')).toBeInTheDocument();
+    fireEvent.change(first, { target: { value: '2026-12-02' } });
+    expect(screen.queryByText(/from 1 Dec 2026/)).not.toBeInTheDocument();
+  });
+
+  it('survives a year with a digit too many', async () => {
+    await change(jobs);
+    const last = screen.getByLabelText('Last day, if there is one');
+    fireEvent.change(last, { target: { value: '20266-12-31' } });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
   it('keeps the message about the last day true for the page', async () => {
     const calls = await change(jobs);
     const last = screen.getByLabelText('Last day, if there is one');
@@ -237,14 +275,12 @@ describe('changing a manager', () => {
     ],
     nextCursor: null,
   };
-  const change = async () => {
+  const always = { manager: profile.manager, effectiveFrom: '2025-01-06', effectiveTo: null };
+  const change = async (items: object[] = [always], found: object = people) => {
     const calls = mockApi({
       ...profileOf(lookedAfter),
-      'GET /api/app/employees/petra/history': {
-        kind: 'manager',
-        items: [{ manager: profile.manager, effectiveFrom: '2025-01-06', effectiveTo: null }],
-      },
-      'GET /api/app/employees': people,
+      'GET /api/app/employees/petra/history': { kind: 'manager', items },
+      'GET /api/app/employees': found,
       'POST /api/app/employees/petra/manager-changes': {},
     });
     renderRoute('/people/petra/manager');
@@ -270,6 +306,27 @@ describe('changing a manager', () => {
       effectiveTo: null,
       managerId: 'dele',
     });
+  });
+
+  it('starts with the manager on the first day', async () => {
+    const owen = { id: 'owen', name: 'Owen Castellan' };
+    await change([
+      { manager: owen, effectiveFrom: '2026-12-01', effectiveTo: '2027-01-01' },
+      { ...always, effectiveTo: '2026-12-01' },
+    ]);
+    const first = screen.getByLabelText('First day');
+    fireEvent.change(first, { target: { value: '2026-12-31' } });
+    expect(screen.getByRole('radio', { name: 'Owen Castellan' })).toBeChecked();
+    fireEvent.change(first, { target: { value: '2027-01-01' } });
+    expect(screen.getByRole('radio', { name: 'Reports to nobody' })).toBeChecked();
+  });
+
+  it('does not say that nobody matches when there is more to look at', async () => {
+    const [, gone] = people.items;
+    await change([always], { items: [gone], nextCursor: 'more' });
+    await userEvent.type(screen.getByRole('searchbox'), 'dele');
+    expect(await screen.findByText(/^More people match/)).toBeInTheDocument();
+    expect(screen.queryByText('Nobody matches.')).not.toBeInTheDocument();
   });
 
   it('can be to nobody', async () => {

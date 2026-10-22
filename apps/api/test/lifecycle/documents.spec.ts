@@ -301,6 +301,7 @@ describe('documents', () => {
         expect(await kindsSeenBy(client, gone)).toEqual(['contract']);
         await client.get(downloadUrl(body.id)).expect(200);
       }
+      await upload(gone.client, gone, { kind: 'other' }).expect(403);
       for (const { client } of [f.ines, f.greta, f.sol]) {
         await client.get(downloadUrl(body.id)).expect(403);
       }

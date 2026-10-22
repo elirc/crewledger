@@ -61,7 +61,6 @@ flowchart BT
   people --> companies
   people --> audit
   people --> identity
-  people --> audit
   approvals --> companies
   approvals --> audit
   people --> approvals

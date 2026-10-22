@@ -1,14 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import type { EmployeeProfile, Hire, Termination } from '@crewledger/contracts';
-import { toDate, type Day } from '@crewledger/dates';
+import { toDate, todayIn, type Day } from '@crewledger/dates';
 import { Prisma, type Db } from '@crewledger/db';
 import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
+import { DirectoryService } from '../../platform/directory.service';
 import { Outbox } from '../../platform/events';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { AuditService } from '../audit';
+import { CompaniesService } from '../companies';
 import { IdentityService } from '../identity';
 import { OrgService } from '../org';
 import { CompensationService } from './compensation.service';
@@ -33,7 +35,9 @@ export class EmploymentService {
     private readonly access: AccessService,
     private readonly clock: Clock,
     private readonly outbox: Outbox,
+    private readonly directory: DirectoryService,
     private readonly audit: AuditService,
+    private readonly companies: CompaniesService,
     private readonly identity: IdentityService,
     private readonly org: OrgService,
     private readonly people: PeopleService,
@@ -99,8 +103,8 @@ export class EmploymentService {
     id: string,
     { endDate, reason }: Termination,
   ): Promise<EmployeeProfile> {
-    await this.access.assert(actor, 'employee.terminate', id);
-    const { companyId, userId: recordedBy } = actor;
+    await this.assertMayEnd(actor, id);
+    const { companyId, today, userId: recordedBy } = actor;
     const whose = { companyId, employeeId: id };
 
     await this.prisma.transaction(async (tx) => {
@@ -118,6 +122,7 @@ export class EmploymentService {
         throw AppError.invalid('ends_before_start', message, [{ path: 'endDate', message }]);
       }
       await assertNoReports(tx, companyId, id, endDate);
+      await this.assertAdminStays(tx, whose, endDate > today ? endDate : today);
 
       // One moment for all of it, by which undoTermination finds the rows again.
       const at = this.clock.now();
@@ -148,9 +153,10 @@ export class EmploymentService {
    * later is planned again.
    */
   async undoTermination(actor: UserActor, id: string): Promise<EmployeeProfile> {
-    await this.access.assert(actor, 'employee.terminate', id);
-    const { companyId, today, userId: recordedBy } = actor;
+    await this.assertMayEnd(actor, id);
+    const { companyId, userId: recordedBy } = actor;
     const whose = { companyId, employeeId: id };
+    const { timeZone } = await this.companies.details(companyId);
 
     await this.prisma.transaction(async (tx) => {
       await lockReportingLines(tx, companyId);
@@ -163,7 +169,8 @@ export class EmploymentService {
       if (endDate === null || endRecordedAt === null) {
         throw AppError.conflict('not_leaving', 'No last day has been recorded for this person');
       }
-      if (endDate <= today) {
+      // Not the day on which the request came in. The account is closed right after midnight.
+      if (endDate <= todayIn(timeZone, this.clock.now())) {
         throw AppError.conflict('already_left', 'This person has left already');
       }
       await tx.employee.update({
@@ -185,6 +192,23 @@ export class EmploymentService {
       await this.announce(tx, whose, endDate);
     });
     return this.people.profile(actor, id);
+  }
+
+  /** Otherwise a company admin who was dismissed could take that back. */
+  private async assertMayEnd(actor: UserActor, id: string) {
+    await this.access.assert(actor, 'employee.terminate', id);
+    if (id !== actor.employeeId) return;
+    throw new AppError(403, 'own_employment', 'Someone else has to do this for you');
+  }
+
+  /** Only a company admin can make someone a company admin, so the last one cannot be replaced. */
+  private async assertAdminStays(tx: Db, { companyId, employeeId }: Whose, day: Day) {
+    const admins = await this.directory.holdersOf(tx, companyId, 'company_admin', day);
+    if (admins.length === 0 || admins.some((admin) => admin.employeeId !== employeeId)) return;
+    throw AppError.conflict(
+      'last_company_admin',
+      'Nobody else is a company admin after that day. Give someone else the role first',
+    );
   }
 
   /** Reporting and payroll only listen to changes of the job and the pay. */

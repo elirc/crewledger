@@ -104,7 +104,7 @@ export class PeopleService {
       ...(privately && {
         private: {
           ...privatePart(employee, wholeNationalId),
-          ...(seesReason && { endReason: employee.endReason }),
+          ...(seesReason && !isSelf && { endReason: employee.endReason }),
         },
       }),
       isSelf,

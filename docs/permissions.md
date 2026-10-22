@@ -102,11 +102,17 @@ A cell says **whose** records the role may act on.
 | Someone who has not started yet | People with `employee.read_private` for them, and the manager they are going to have. Everyone else from the first day on. The org chart is about today, so they are in it from the first day for everyone |
 | That someone is going to leave | They themself and the others with `employee.read_private`, as soon as it is recorded. Not colleagues, and not their manager, so HR has to tell them |
 | That someone has left | Everyone, from the end date on |
-| Why someone leaves | People with `employee.terminate` for them. Not the person |
+| Why someone leaves | People with `employee.terminate` for them. Never the person, also not when they are a company admin |
 
-An account can be used before the first day, to fill in details and see tasks. It is closed on
-the end date. Someone who comes back is hired as a new employee, with a new account and another
-work email address. The old account stays closed, because opening it would bring back its roles.
+An account that is made before the first day works at once, with the whole **employee** role. So
+the person can fill in their details, and can already see the directory.
+
+The account is closed on the end date. Someone who comes back is hired as a new employee, with a
+new account and, for now, another work email address. The old account stays closed, because
+opening it would bring back its roles.
+
+Nobody can record or take back their own last day. Otherwise a company admin who was dismissed
+could stay.
 
 ## Salary visibility
 
@@ -150,6 +156,8 @@ A company admin sees nobody's pay, and also manages things that could open it. S
   one about reporting lines, every day of the change counts, also a day in the past or one for
   which something else is planned. Hiring into your own departments is allowed, because nobody
   could see the pay of that person before.
+- **Starting pay.** Whoever hires someone enters the first pay, and nobody approves it. A company
+  admin can do that too. They know the amount they typed in, and cannot look it up later.
 - **API keys.** No scope of the public API returns a named person's pay.
 - **Documents.** A document marked as being about pay, such as a contract, also needs
   `compensation.read`.

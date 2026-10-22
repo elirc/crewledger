@@ -9,6 +9,7 @@ import { parseMoney } from '../shared/money';
 import { PersonField } from '../shared/PersonField';
 import { Button, PageHeader } from '../shared/ui';
 import { JobFields, jobFrom } from './JobFields';
+import { describePay } from './labels';
 import { useReloadPeople } from './queries';
 
 /** The names of the fields are the paths in the contract, so that each finds its message. */
@@ -17,6 +18,8 @@ export function HirePage() {
   const navigate = useNavigate();
   const reload = useReloadPeople();
   const [payType, setPayType] = useState<Compensation['payType']>('salaried');
+  const [amount, setAmount] = useState('');
+  const amountMinor = parseMoney(amount);
   const hire = useMutation({
     mutationFn: (body: Hire) =>
       api<EmployeeProfile>('/api/app/employees', { method: 'POST', body }),
@@ -84,11 +87,22 @@ export function HirePage() {
               inputMode="decimal"
               autoComplete="off"
               placeholder={payType === 'salaried' ? '42000' : '19.50'}
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
             />
           </div>
           <CheckboxField label="Overtime is paid" name="compensation.overtimeEligible" />
           <p className="notice">
-            Nobody approves the first pay, so look at the amount once more before you save it.
+            Nobody approves the first pay, so look at it once more before you save it
+            {company && amountMinor !== null && (
+              <>
+                {': '}
+                <strong>
+                  {describePay({ payType, rate: { amountMinor, currency: company.currency } })}
+                </strong>
+              </>
+            )}
+            .
           </p>
         </section>
         <section className="section" aria-labelledby="account-heading">

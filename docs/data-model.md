@@ -86,13 +86,17 @@ This needs the `btree_gist` extension, which the first migration creates.
 | A change that turns out to be wrong | The wrong row is superseded. A corrected row is inserted |
 | A backdated change | The rows it cuts through are superseded and inserted again with new edges |
 | Employment ends | The same as the first case, with nothing starting on the end date |
-| Someone stays after all | The rows that the end replaced are found by their `superseded_at`, which is `employees.end_recorded_at`. What they said about the days from the end date on is inserted again |
+| Someone stays after all | The rows that the end replaced are found by their `superseded_at`, which is `employees.end_recorded_at`. What they said about the days from the end date on is inserted again. When something else was decided in between, without an end, that goes on instead |
 
 Every change covers a range of days. Without an end it runs until the employment ends, and
 replaces what was planned for later. With an end, the days after it stay as they were. A copy
 is a new version, so it has its own `recorded_at`, the same moment as the `superseded_at` of
 the row it replaces. A change that would make no day different writes nothing. The one place
 that does all this is `changeHistory` in the `people` module.
+
+For someone who is leaving, a change without an end gets the end date as its `effective_to`, the
+same as one that was only meant until then. `ends_with_employment` keeps the two apart, because
+only the first goes on when the person stays after all.
 
 `superseded_at` is the only column that is ever updated, and only once. Nothing else is
 overwritten, so we can answer two different questions:

@@ -43,7 +43,11 @@ describe('leaving', () => {
     roles: AssignedRole[],
     options: { hrDepartmentIds?: string[]; employee?: Employee } = {},
   ) => t.as(await t.make.user(companyId, { roles, ...options }));
-  const raise = (amountMinor: number, effectiveFrom: Day) =>
+  const raise = (
+    amountMinor: number,
+    effectiveFrom: Day,
+    { effectiveTo = null, reason = '' }: { effectiveTo?: Day | null; reason?: string } = {},
+  ) =>
     t.prisma.$transaction((tx) =>
       t.app.get(CompensationService).recordChange(tx, {
         companyId,
@@ -51,9 +55,9 @@ describe('leaving', () => {
         payType: 'salaried',
         amountMinor,
         overtimeEligible: false,
-        reason: '',
+        reason,
         effectiveFrom,
-        effectiveTo: null,
+        effectiveTo,
         recordedBy: '0197a5b0-0000-7000-8000-000000000001',
       }),
     );
@@ -173,6 +177,95 @@ describe('leaving', () => {
         where: { employeeId: petra.id, supersededAt: null, effectiveTo: null },
       });
       expect(last.managerId).toBe(owen.id);
+    });
+
+    describe('after the pay was changed for the last weeks', () => {
+      const pay = async () => {
+        const [start, end] = ['2026-11-15', '2027-02-01'];
+        const rates = await t.app
+          .get(CompensationService)
+          .ratesBetween(companyId, [petra.id], start, end);
+        return rates.get(petra.id)!.map(({ from, amountMinor }) => [from, amountMinor]);
+      };
+      const notRestored = async () => {
+        const entry = await t.prisma.auditEntry.findFirstOrThrow({
+          where: { targetId: petra.id, action: 'employee.termination_undone' },
+        });
+        expect(JSON.stringify(entry)).not.toMatch(/3600000|4000000/);
+        return (entry.details as { notRestored: unknown }).notRestored;
+      };
+      const nothing = { job: [], manager: [], compensation: [] };
+      beforeEach(async () => {
+        await leave(admin, '2026-12-01').expect(200);
+        itIs('2026-10-22');
+      });
+
+      it('goes on with a counter-offer, and says which raise is gone', async () => {
+        await raise(4_000_000, '2026-11-01');
+        await undo().expect(200);
+        expect(await pay()).toEqual([['2026-11-15', 4_000_000]]);
+        expect((await rows()).pay).toEqual([
+          ['2024-01-01', '2026-11-01'],
+          ['2026-11-01', null],
+        ]);
+        expect(await notRestored()).toEqual({ ...nothing, compensation: ['2027-01-01'] });
+      });
+
+      it('goes back to the plan when it was only meant until the end date', async () => {
+        await raise(4_000_000, '2026-11-01', { effectiveTo: '2026-12-01' });
+        await undo().expect(200);
+        expect(await pay()).toEqual([
+          ['2026-11-15', 4_000_000],
+          ['2026-12-01', 3_350_000],
+          ['2027-01-01', 3_600_000],
+        ]);
+        expect(await notRestored()).toEqual(nothing);
+      });
+
+      it('keeps the raise when only the reason is new', async () => {
+        await raise(3_350_000, '2026-11-01', { reason: 'Agreed again' });
+        await undo().expect(200);
+        expect(await pay()).toEqual([
+          ['2026-11-15', 3_350_000],
+          ['2027-01-01', 3_600_000],
+        ]);
+        expect(await notRestored()).toEqual(nothing);
+      });
+    });
+
+    it('ends a job that was only meant until the end date', async () => {
+      const { departmentId, positionId } = await t.prisma.jobAssignment.findFirstOrThrow({
+        where: { employeeId: petra.id },
+      });
+      await leave(admin, '2026-12-01').expect(200);
+      itIs('2026-10-22');
+      const job = { departmentId, positionId, employmentType: 'part_time', weeklyMinutes: 1_200 };
+      await admin
+        .post(`/api/app/employees/${petra.id}/job-changes`)
+        .send({ ...job, effectiveFrom: '2026-11-01', effectiveTo: '2026-12-01' })
+        .expect(200);
+      await undo().expect(200);
+      const jobs = await t.prisma.jobAssignment.findMany({
+        where: { employeeId: petra.id, supersededAt: null },
+        orderBy: { effectiveFrom: 'asc' },
+      });
+      expect(jobs.map((row) => [toDay(row.effectiveFrom), row.weeklyMinutes])).toEqual([
+        ['2024-01-01', 2_400],
+        ['2026-11-01', 1_200],
+        ['2026-12-01', 2_400],
+      ]);
+    });
+
+    it('goes on with a first manager who was given in the last weeks', async () => {
+      const lone = await t.make.employee(companyId);
+      await leave(admin, '2026-12-01', lone.id).expect(200);
+      itIs('2026-10-22');
+      await changeManager(hana, '2026-11-01', lone.id);
+      await admin.delete(url(lone.id)).expect(200);
+      const manager = await t.prisma.managerAssignment.findFirstOrThrow({
+        where: { employeeId: lone.id, supersededAt: null },
+      });
+      expect(manager).toMatchObject({ managerId: hana.id, effectiveTo: null });
     });
 
     it('is not possible from the end date on', async () => {

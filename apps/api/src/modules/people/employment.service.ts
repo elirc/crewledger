@@ -148,10 +148,7 @@ export class EmploymentService {
     return this.people.profile(actor, id);
   }
 
-  /**
-   * Until the last day is over. What was true on that day goes on, and what was planned for
-   * later is planned again.
-   */
+  /** Until the last day is over. For what goes on after it, see `reopenHistory`. */
   async undoTermination(actor: UserActor, id: string): Promise<EmployeeProfile> {
     await this.assertMayEnd(actor, id);
     const { companyId, userId: recordedBy } = actor;
@@ -178,16 +175,26 @@ export class EmploymentService {
         data: { endDate: null, endReason: null, endRecordedAt: null, endRecordedBy: null },
       });
       const reopening: Reopening = { ...whose, endDate, endRecordedAt, recordedBy };
-      for (const { fact, days } of await reopenHistory(tx, this.clock, jobs(tx), reopening)) {
+      const job = await reopenHistory(tx, this.clock, jobs(tx), reopening);
+      for (const { fact, days } of job.reopened) {
         // The person was not in this department when it was archived, because they were leaving.
         if (days.from >= endDate) await this.org.assertOpen(tx, companyId, fact);
       }
-      for (const { fact, days } of await reopenHistory(tx, this.clock, managers(tx), reopening)) {
+      const manager = await reopenHistory(tx, this.clock, managers(tx), reopening);
+      for (const { fact, days } of manager.reopened) {
         await assertCanReportTo(tx, whose, fact.managerId, days);
       }
-      await reopenHistory(tx, this.clock, pay(tx), reopening);
+      const compensation = await reopenHistory(tx, this.clock, pay(tx), reopening);
       const target = { type: 'employee', id, companyId };
-      await this.audit.record(tx, actor, 'employee.termination_undone', target, { endDate });
+      // Someone approved those plans, so it has to be possible to find out that they are gone.
+      await this.audit.record(tx, actor, 'employee.termination_undone', target, {
+        endDate,
+        notRestored: {
+          job: job.notRestored,
+          manager: manager.notRestored,
+          compensation: compensation.notRestored,
+        },
+      });
       await this.outbox.publish(tx, companyId, 'employee.termination_undone', { employeeId: id });
       await this.announce(tx, whose, endDate);
     });

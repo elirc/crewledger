@@ -17,7 +17,7 @@ import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { AuditService } from '../audit';
 import { OrgService } from '../org';
-import { daysOf, type JobFact } from './dated-change';
+import { daysOf, lockEmployment, type JobFact } from './dated-change';
 
 interface Placement {
   employeeId: string;
@@ -160,6 +160,14 @@ export class PeopleService {
       await this.audit.record(tx, actor, 'employee.contact_updated', target, { fields });
     });
     return this.profile(actor, id);
+  }
+
+  /**
+   * The days someone is employed. Nobody else can change them until the transaction is over.
+   * Does not check who is asking.
+   */
+  employment(tx: Db, companyId: string, employeeId: string): Promise<DayRange> {
+    return lockEmployment(tx, { companyId, employeeId });
   }
 
   /** Someone's job on a day, or null when they were not employed. Does not check who is asking. */

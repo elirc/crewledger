@@ -57,6 +57,7 @@ model Employee {
   reports       ManagerAssignment[]  @relation("manager")
   compensation  CompensationRecord[]
   approvals     ApprovalRequest[]
+  checklists    Checklist[]
   documents     Document[]
   leaveAccounts LeaveAccount[]
   leaveRequests LeaveRequest[]

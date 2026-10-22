@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema } from './common';
+import { daySchema, idSchema, pageQuerySchema } from './common';
 
 export const documentKindSchema = z.enum(['id_check', 'contract', 'certificate', 'other']);
 export type DocumentKind = z.infer<typeof documentKindSchema>;
@@ -56,3 +56,56 @@ export interface EmployeeDocumentList {
   /** False for someone who may add documents, but none about pay, so no contract either. */
   canUploadAboutPay: boolean;
 }
+
+export const checklistKindSchema = z.enum(['onboarding', 'offboarding']);
+export type ChecklistKind = z.infer<typeof checklistKindSchema>;
+
+/** Who has to do a task. There is no role for IT, see docs/permissions.md. */
+export const checklistAssigneeSchema = z.enum(['employee', 'manager', 'hr', 'it']);
+export type ChecklistAssignee = z.infer<typeof checklistAssigneeSchema>;
+
+/** One task in a template. The template is a list of these, in the order they are shown. */
+export const checklistTemplateTaskSchema = z.strictObject({
+  title: z.string().trim().min(1).max(200),
+  assignee: checklistAssigneeSchema,
+  /**
+   * Days after day 0, or before it when it is negative. For onboarding, day 0 is the first day
+   * of work. For offboarding, it is the first day that someone no longer works here, so their
+   * last day of work is -1.
+   */
+  dayOffset: z.number().int().min(-365).max(365),
+});
+export type ChecklistTemplateTask = z.infer<typeof checklistTemplateTaskSchema>;
+
+export const checklistTaskSchema = z.object({
+  id: idSchema,
+  title: z.string(),
+  assignee: checklistAssigneeSchema,
+  dueOn: daySchema,
+  completedAt: z.iso.datetime().nullable(),
+  completedBy: z.object({ id: idSchema, name: z.string() }).nullable(),
+  /** Whether the reader may tick it off, or open it again. */
+  canUpdate: z.boolean(),
+});
+export type ChecklistTaskDetails = z.infer<typeof checklistTaskSchema>;
+
+export const checklistSchema = z.object({
+  id: idSchema,
+  kind: checklistKindSchema,
+  employee: z.object({ id: idSchema, name: z.string() }),
+  createdAt: z.iso.datetime(),
+  tasks: z.array(checklistTaskSchema),
+});
+export type ChecklistDetails = z.infer<typeof checklistSchema>;
+
+export interface ChecklistList {
+  items: ChecklistDetails[];
+}
+
+export const checklistQuerySchema = z.strictObject({
+  ...pageQuerySchema.shape,
+  cursor: idSchema.optional(),
+  /** `mine` is about the reader, `people` about everyone else whose checklist they may see. */
+  box: z.enum(['mine', 'people']),
+});
+export type ChecklistQuery = z.infer<typeof checklistQuerySchema>;

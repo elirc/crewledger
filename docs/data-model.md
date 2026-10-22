@@ -194,6 +194,17 @@ differ when a colleague stood in, which `approval_delegations` allows for a rang
 `due_at` is worked out when a step gets its assignee. A job moves overdue steps to someone
 above and clears it, so that a step moves at most once.
 
+### Checklists
+
+`checklist_templates.tasks` is `jsonb`, for the same reason as the steps of an approval policy. A
+company without a row gets the tasks in `built-in-templates.ts` in the `lifecycle` module.
+
+`checklist_tasks` are copies with real dates, so changing a template does not change a checklist
+that someone is in the middle of. `checklists.day_zero` is the day that those dates count from. An
+event only says that something about an employee changed. The consumer compares `day_zero` with
+the employee's dates, and when they differ it deletes the checklist and makes a new one if one
+is needed. What was ticked off on the old one is in the audit log only.
+
 ### Documents
 
 `documents` says whose a file is, what kind it is and what to call it. The bytes are not in the

@@ -1,7 +1,9 @@
 import type { Employee, User } from '@crewledger/db';
+import { IdentityService } from '../../src/modules/identity';
 import { Clock } from '../../src/platform/clock';
 import { EventRegistry } from '../../src/platform/events';
 import { startApp, type TestApp } from '../app';
+import { overtakenBy } from '../overtaken';
 
 const JOB = 'identity.close-accounts-of-leavers';
 
@@ -62,6 +64,35 @@ describe('accounts of people who leave', () => {
     expect(await isOpen()).toBe(true);
     await t.flushOutbox();
     expect(await isOpen()).toBe(false);
+  });
+
+  it('stay open for someone whose last day is taken back at that moment', async () => {
+    await leave('2026-10-21');
+    await overtakenBy(
+      t.prisma,
+      (tx) =>
+        tx.employee.update({
+          where: { id: petra.id },
+          data: { endDate: null, endReason: null, endRecordedAt: null, endRecordedBy: null },
+        }),
+      runJob,
+    );
+    expect(await isOpen()).toBe(true);
+  });
+
+  it('are closed even when it does not work for someone else', async () => {
+    const colleague = await t.make.employee(companyId, { endDate: '2026-10-01' });
+    await t.make.user(companyId, { employee: colleague });
+    await leave('2026-10-01');
+    const stillOpen = () =>
+      t.prisma.user.count({ where: { employeeId: { not: null }, disabledAt: null } });
+    jest
+      .spyOn(t.app.get(IdentityService), 'disableAccount')
+      .mockRejectedValueOnce(new Error('try again'));
+    await runJob();
+    expect(await stillOpen()).toBe(1);
+    await runJob();
+    expect(await stillOpen()).toBe(0);
   });
 
   it('are not opened again when someone comes back', async () => {

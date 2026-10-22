@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Clock } from '../../platform/clock';
 import { DirectoryService } from '../../platform/directory.service';
 import { EventConsumer, OnEvent, Scheduled } from '../../platform/events';
@@ -9,6 +10,8 @@ const EVERY = 10 * 60 * 1000;
 /** Closes the accounts of people who have left. */
 @EventConsumer('identity')
 export class LeaversService {
+  private readonly logger = new Logger(LeaversService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
@@ -24,12 +27,21 @@ export class LeaversService {
   @OnEvent('employee.terminated')
   @Scheduled('identity.close-accounts-of-leavers', EVERY)
   async closeAccounts(): Promise<void> {
-    const { client } = this.prisma;
-    const leavers = await this.directory.openAccountsOfLeavers(client, this.clock.now());
+    const now = this.clock.now();
+    const leavers = await this.directory.openAccountsOfLeavers(this.prisma.client, now);
     for (const { companyId, employeeId } of leavers) {
-      await this.prisma.transaction((tx) =>
-        this.identity.disableAccount(tx, companyId, employeeId),
+      // One that fails must not hold up the rest. It is still open, so the next run tries again.
+      await this.close(companyId, employeeId, now).catch((error: unknown) =>
+        this.logger.error({ companyId, employeeId, err: error }, 'could not close an account'),
       );
     }
+  }
+
+  private close(companyId: string, employeeId: string, now: Date): Promise<void> {
+    return this.prisma.transaction(async (tx) => {
+      // HR may have taken the last day back since we looked.
+      if (!(await this.directory.hasLeft(tx, companyId, employeeId, now))) return;
+      await this.identity.disableAccount(tx, companyId, employeeId);
+    });
   }
 }

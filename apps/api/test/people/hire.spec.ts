@@ -139,6 +139,8 @@ describe('hiring', () => {
     ] as const) {
       const res = await hire(admin, change);
       expect([res.status, res.body.code]).toEqual([status, code]);
+      const isAddress = ['account_exists', 'work_email_taken'].includes(code);
+      if (isAddress) expect(res.body.errors).toMatchObject([{ path: 'workEmail' }]);
     }
     expect(await t.prisma.employee.count()).toBe(before);
     expect(await t.prisma.outboxEvent.count()).toBe(0);

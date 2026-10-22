@@ -57,8 +57,9 @@ export class IdentityService {
    * in it, so catching the error and carrying on does not work.
    *
    * A closed account still counts, both for the employee record and for the address, which
-   * is unique across companies. So someone who comes back needs another address, and gets a new
-   * account. Opening the old one would silently bring back its password and its roles.
+   * is unique across companies. So this refuses someone who comes back with the same address,
+   * and with another one they get a new account. Opening the old account here would silently
+   * bring back its password and its roles, and that needs its own method that removes both.
    */
   async createAccount(tx: Db, companyId: string, account: NewAccount): Promise<string> {
     const { employeeId, email, displayName } = account;

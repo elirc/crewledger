@@ -72,11 +72,9 @@ export class EmploymentService {
         recordedBy,
       });
       if (createAccount) {
-        await this.identity.createAccount(tx, companyId, {
-          employeeId,
-          email: person.workEmail,
-          displayName: `${person.firstName} ${person.lastName}`,
-        });
+        const displayName = `${person.firstName} ${person.lastName}`;
+        const account = { employeeId, email: person.workEmail, displayName };
+        await this.identity.createAccount(tx, companyId, account).catch(nameTheField);
       }
       const target = { type: 'employee', id: employeeId, companyId };
       await this.audit.record(tx, actor, 'employee.hired', target, {
@@ -202,11 +200,20 @@ async function createEmployee(tx: Db, data: Prisma.EmployeeUncheckedCreateInput)
     return (await tx.employee.create({ data, select: { id: true } })).id;
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      const message = 'Someone in the company has this work email address already';
+      const message =
+        'Someone in the company has this work email address already, or had it before they left';
       throw AppError.conflict('work_email_taken', message, [{ path: 'workEmail', message }]);
     }
     throw error;
   }
+}
+
+/** The employee is new, so it can only be the address that has an account. */
+function nameTheField(error: unknown): never {
+  if (!(error instanceof AppError) || error.code !== 'account_exists') throw error;
+  const message =
+    'This email address already has an account, which may be closed. Use another address';
+  throw AppError.conflict(error.code, message, [{ path: 'workEmail', message }]);
 }
 
 /**

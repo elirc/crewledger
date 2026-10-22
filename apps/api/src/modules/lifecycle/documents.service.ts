@@ -46,7 +46,7 @@ export class DocumentsService {
   async list(actor: UserActor, employeeId: string): Promise<EmployeeDocumentList> {
     await this.access.assert(actor, 'document.read', employeeId);
     const { companyId } = actor;
-    const seesPay = await this.access.can(actor, 'compensation.read', employeeId);
+    const seesPay = await this.maySeePay(actor, employeeId);
     const canUpload = await this.access.can(actor, 'document.upload', employeeId);
     const rows = await this.prisma.client.document.findMany({
       where: { companyId, employeeId, ...(!seesPay && { aboutPay: false }) },
@@ -142,7 +142,16 @@ export class DocumentsService {
     { employeeId, aboutPay }: Pick<Document, 'employeeId' | 'aboutPay'>,
   ): Promise<void> {
     await this.access.assert(actor, permission, employeeId);
-    if (aboutPay) await this.access.assert(actor, 'compensation.read', employeeId);
+    if (aboutPay && !(await this.maySeePay(actor, employeeId))) throw AppError.forbidden();
+  }
+
+  /**
+   * People keep their own documents after they left, also a contract. They do not have
+   * `compensation.read` any more by then, but they can still open their payslips.
+   */
+  private async maySeePay(actor: UserActor, employeeId: string): Promise<boolean> {
+    if (employeeId === actor.employeeId) return true;
+    return this.access.can(actor, 'compensation.read', employeeId);
   }
 
   /**

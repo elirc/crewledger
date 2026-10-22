@@ -56,11 +56,13 @@ export function PersonField({
     others.push(chosen);
   }
 
+  // People who left are not in the matches, so there can be few of them here and more to come.
+  const hasMore = found.length > SHOWN || Boolean(people.data?.nextCursor);
   let status = '';
   if (people.isError) status = 'The search did not work. Please try again.';
   else if (search && people.isPending) status = 'Searching…';
+  else if (search && hasMore) status = 'More people match. Type more of the name.';
   else if (search && found.length === 0) status = 'Nobody matches.';
-  else if (found.length > SHOWN) status = 'More people match. Type more of the name.';
 
   return (
     // The name is here as well, so that a form knows there is a place for its message.

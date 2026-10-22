@@ -1,4 +1,4 @@
-import { dayAfter, formatDay, lastDay } from './dates';
+import { dayAfter, formatDay, isWholeDay, lastDay } from './dates';
 import { formatHours, hoursToType, parseHours } from './hours';
 import { formatMoney, parseMoney } from './money';
 
@@ -13,7 +13,11 @@ describe('days', () => {
     expect(formatDay(lastDay('2027-01-01'))).toBe('31 Dec 2026');
     expect(dayAfter('2026-12-31')).toBe('2027-01-01');
     expect(dayAfter('2028-02-28')).toBe('2028-02-29');
-    expect(dayAfter('')).toBe('');
+  });
+
+  it.each(['', '0002-12-31', '20266-12-31'])('are not made up from %j', (text) => {
+    expect(isWholeDay(text)).toBe(false);
+    expect(dayAfter(text)).toBe(text);
   });
 });
 

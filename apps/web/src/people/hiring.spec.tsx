@@ -48,6 +48,7 @@ describe('hiring', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Reports to nobody' }));
     await userEvent.selectOptions(screen.getByLabelText('Paid by the'), 'Hour');
     await userEvent.type(screen.getByLabelText('Pay for an hour in USD'), '19.5');
+    expect(screen.getByText('$19.50 an hour')).toBeInTheDocument();
     await userEvent.click(screen.getByLabelText('Overtime is paid'));
     await userEvent.click(screen.getByRole('button', { name: 'Hire' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/people/petra'));

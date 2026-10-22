@@ -16,5 +16,5 @@ export const endReasonLabels: Record<EndReason, string> = {
   other: 'Something else',
 };
 
-export const describePay = ({ payType, rate }: Compensation) =>
+export const describePay = ({ payType, rate }: Pick<Compensation, 'payType' | 'rate'>) =>
   `${formatMoney(rate)} ${payType === 'salaried' ? 'a year' : 'an hour'}`;

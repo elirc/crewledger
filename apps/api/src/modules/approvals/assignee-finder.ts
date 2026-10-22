@@ -47,6 +47,35 @@ export class AssigneeFinder {
     );
   }
 
+  /**
+   * Finds someone for a step that `from` left undecided: the nearest manager above them, or
+   * else a company admin. A role that the subject insists on stays with people who have it.
+   * Null when there is nobody.
+   */
+  async above(
+    db: Db,
+    request: Request,
+    kind: ApprovalStepKind,
+    from: Colleague,
+    today: Day,
+  ): Promise<Colleague | null> {
+    const { companyId } = request;
+    const involved = await exceptInvolved(db, request);
+    const others = <T extends Colleague>(people: T[]) =>
+      involved(people).filter((person) => person.userId !== from.userId);
+
+    const { required } = rulesFor(request.subjectType);
+    const insists = required?.kind === kind;
+    if (!insists && from.employeeId) {
+      const line = await this.directory.lineAbove(db, companyId, from.employeeId, today);
+      const [manager] = others(line);
+      if (manager) return manager;
+    }
+    const role = insists ? required.kind : 'company_admin';
+    const holders = others(await this.directory.holdersOf(db, companyId, role, today));
+    return holders.length > 0 ? leastBusy(db, companyId, holders) : null;
+  }
+
   /** Whose manager and department count: the person it is about, or else who asks. */
   private async subjectOf(db: Db, companyId: string, request: Parties): Promise<string | null> {
     if (request.aboutEmployeeId) return request.aboutEmployeeId;

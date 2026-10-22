@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { ApprovalSubjectType } from '@crewledger/contracts';
 import { addDays, todayIn, type Day } from '@crewledger/dates';
 import type { ApprovalRequest, ApprovalStep, Db } from '@crewledger/db';
@@ -18,6 +18,8 @@ export interface LockedStep extends ApprovalStep {
 /** Gives steps to people. */
 @Injectable()
 export class StepsService {
+  private readonly logger = new Logger(StepsService.name);
+
   constructor(
     private readonly clock: Clock,
     private readonly directory: DirectoryService,
@@ -65,6 +67,33 @@ export class StepsService {
     });
     await this.announce(tx, request, next.id, userId);
     return true;
+  }
+
+  /**
+   * Gives an overdue step to someone above its assignee. That happens once. The new assignee
+   * gets no deadline, and when there is nobody to give it to it stays where it is for good.
+   */
+  async escalate(tx: Db, step: LockedStep, now: Date): Promise<void> {
+    const { companyId, request, kind, assignee } = step;
+    const { timeZone } = await this.companies.details(companyId, tx);
+    const today = todayIn(timeZone, now);
+    const where = { id: step.id };
+    const next = assignee && (await this.assignees.above(tx, request, kind, assignee, today));
+    if (!next) {
+      this.logger.warn(`nobody above the assignee can take over step ${step.id}`);
+      await tx.approvalStep.update({ where, data: { dueAt: null } });
+      return;
+    }
+    await tx.approvalStep.update({
+      where,
+      data: {
+        assigneeId: next.userId,
+        escalatedFrom: assignee.userId,
+        escalatedAt: now,
+        dueAt: null,
+      },
+    });
+    await this.announce(tx, request, step.id, next.userId);
   }
 
   private async dueAt(tx: Db, companyId: string, start: Date, hours: number): Promise<Date> {

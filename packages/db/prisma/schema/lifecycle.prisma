@@ -31,3 +31,74 @@ model Document {
   @@index([companyId, employeeId, id])
   @@map("documents")
 }
+
+enum ChecklistKind {
+  onboarding
+  offboarding
+
+  @@map("checklist_kind")
+}
+
+/// Who has to do a task. The employee and their manager are looked up when someone asks, because
+/// people change teams while a checklist is open.
+enum ChecklistAssignee {
+  employee
+  manager
+  hr
+  it
+
+  @@map("checklist_assignee")
+}
+
+/// What a company wants on its checklists. Without a row, the one in the lifecycle module applies.
+model ChecklistTemplate {
+  id        String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId String        @map("company_id") @db.Uuid
+  kind      ChecklistKind
+  /// In order. The shape is checklistTemplateTaskSchema in packages/contracts.
+  tasks     Json
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, kind])
+  @@map("checklist_templates")
+}
+
+/// The tasks for one person who joins or leaves. It is done when all of them are. Each person has
+/// at most one of a kind, because someone who comes back is hired as a new employee.
+model Checklist {
+  id         String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId  String        @map("company_id") @db.Uuid
+  employeeId String        @map("employee_id") @db.Uuid
+  kind       ChecklistKind
+  /// The first day of work, or the first day no longer employed. The due dates count from here.
+  dayZero    DateTime      @map("day_zero") @db.Date
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee        @relation(fields: [companyId, employeeId], references: [companyId, id])
+  tasks    ChecklistTask[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, employeeId, kind])
+  @@map("checklists")
+}
+
+/// A copy of a task in the template, with a real date.
+model ChecklistTask {
+  id          String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId   String            @map("company_id") @db.Uuid
+  checklistId String            @map("checklist_id") @db.Uuid
+  position    Int               @db.SmallInt
+  title       String
+  assignee    ChecklistAssignee
+  dueOn       DateTime          @map("due_on") @db.Date
+  completedAt DateTime?         @map("completed_at") @db.Timestamptz(3)
+  completedBy String?           @map("completed_by") @db.Uuid
+
+  checklist Checklist @relation(fields: [companyId, checklistId], references: [companyId, id])
+  completer User?     @relation(fields: [companyId, completedBy], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([checklistId, position])
+  @@map("checklist_tasks")
+}

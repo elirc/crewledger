@@ -16,19 +16,20 @@ model Company {
   status    CompanyStatus @default(active)
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  settings         CompanySettings?
-  calendars        HolidayCalendar[]
-  calendarChoices  HolidayCalendarChoice[]
-  users            User[]
-  ssoConnections   SsoConnection[]
-  departments      Department[]
-  positions        Position[]
-  employees        Employee[]
-  approvalPolicies ApprovalPolicy[]
-  leaveTypes       LeaveType[]
-  leaveAccrualRuns LeaveAccrualRun[]
-  glAccounts       GlAccount[]
-  glEntries        GlJournalEntry[]
+  settings           CompanySettings?
+  calendars          HolidayCalendar[]
+  calendarChoices    HolidayCalendarChoice[]
+  users              User[]
+  ssoConnections     SsoConnection[]
+  departments        Department[]
+  positions          Position[]
+  employees          Employee[]
+  approvalPolicies   ApprovalPolicy[]
+  checklistTemplates ChecklistTemplate[]
+  leaveTypes         LeaveType[]
+  leaveAccrualRuns   LeaveAccrualRun[]
+  glAccounts         GlAccount[]
+  glEntries          GlJournalEntry[]
 
   @@map("companies")
 }

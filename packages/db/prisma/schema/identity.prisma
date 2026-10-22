@@ -32,6 +32,7 @@ model User {
   delegationsGiven    ApprovalDelegation[]  @relation("delegator")
   delegationsReceived ApprovalDelegation[]  @relation("delegate")
   documents           Document[]
+  checklistTasks      ChecklistTask[]
   leaveEntries        LeaveEntry[]
 
   @@unique([companyId, id])

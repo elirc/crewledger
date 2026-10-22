@@ -108,6 +108,17 @@ export class DirectoryService {
         AND e.end_date <= (${now}::timestamptz AT TIME ZONE c.time_zone)::date`;
   }
 
+  /** Whether someone has left. Nobody can change that until the transaction is over. */
+  async hasLeft(tx: Db, companyId: string, employeeId: string, now: Date): Promise<boolean> {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT e.id
+      FROM employees e JOIN companies c ON c.id = e.company_id
+      WHERE e.company_id = ${companyId}::uuid AND e.id = ${employeeId}::uuid
+        AND e.end_date <= (${now}::timestamptz AT TIME ZONE c.time_zone)::date
+      FOR SHARE OF e`;
+    return rows.length === 1;
+  }
+
   /** False once someone has left. Their session keeps working until the account is closed. */
   async isUsable(db: Db, companyId: string, userId: string, day: Day): Promise<boolean> {
     return (await this.usableAmong(db, companyId, [userId], day)).has(userId);

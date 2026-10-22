@@ -1,16 +1,16 @@
 import type { Db, PrismaClient } from '@crewledger/db';
-import type { Response } from 'supertest';
 
 /**
  * Sends a request that starts before a change and has to wait for it. The server must be
- * listening (`t.app.listen(0)`), and the change must lock something that the request needs.
+ * listening (`t.app.listen(0)`), and the change must lock something that the request needs. A
+ * job works too, and needs no server.
  */
-export async function overtakenBy(
+export async function overtakenBy<T>(
   prisma: PrismaClient,
   change: (tx: Db) => Promise<unknown>,
-  send: () => PromiseLike<Response>,
-): Promise<Response> {
-  let answer: Promise<Response> | undefined;
+  send: () => PromiseLike<T>,
+): Promise<T> {
+  let answer: Promise<T> | undefined;
   await prisma.$transaction(
     async (tx) => {
       await change(tx);

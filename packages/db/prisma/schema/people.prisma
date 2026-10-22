@@ -68,18 +68,20 @@ model Employee {
 
 /// What someone's job is, over time. See ADR 3 for the date columns.
 model JobAssignment {
-  id             String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  companyId      String         @map("company_id") @db.Uuid
-  employeeId     String         @map("employee_id") @db.Uuid
-  departmentId   String         @map("department_id") @db.Uuid
-  positionId     String         @map("position_id") @db.Uuid
-  employmentType EmploymentType @default(full_time) @map("employment_type")
-  weeklyMinutes  Int            @default(2400) @map("weekly_minutes")
-  effectiveFrom  DateTime       @map("effective_from") @db.Date
-  effectiveTo    DateTime?      @map("effective_to") @db.Date
-  recordedAt     DateTime       @default(now()) @map("recorded_at") @db.Timestamptz(3)
-  recordedBy     String?        @map("recorded_by") @db.Uuid
-  supersededAt   DateTime?      @map("superseded_at") @db.Timestamptz(3)
+  id                 String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId          String         @map("company_id") @db.Uuid
+  employeeId         String         @map("employee_id") @db.Uuid
+  departmentId       String         @map("department_id") @db.Uuid
+  positionId         String         @map("position_id") @db.Uuid
+  employmentType     EmploymentType @default(full_time) @map("employment_type")
+  weeklyMinutes      Int            @default(2400) @map("weekly_minutes")
+  effectiveFrom      DateTime       @map("effective_from") @db.Date
+  effectiveTo        DateTime?      @map("effective_to") @db.Date
+  /// The change had no end, and stops here only because the last day was known already.
+  endsWithEmployment Boolean        @default(false) @map("ends_with_employment")
+  recordedAt         DateTime       @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  recordedBy         String?        @map("recorded_by") @db.Uuid
+  supersededAt       DateTime?      @map("superseded_at") @db.Timestamptz(3)
 
   employee   Employee   @relation(fields: [companyId, employeeId], references: [companyId, id])
   department Department @relation(fields: [companyId, departmentId], references: [companyId, id])
@@ -92,15 +94,17 @@ model JobAssignment {
 
 /// Who someone reports to, over time.
 model ManagerAssignment {
-  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  companyId     String    @map("company_id") @db.Uuid
-  employeeId    String    @map("employee_id") @db.Uuid
-  managerId     String    @map("manager_id") @db.Uuid
-  effectiveFrom DateTime  @map("effective_from") @db.Date
-  effectiveTo   DateTime? @map("effective_to") @db.Date
-  recordedAt    DateTime  @default(now()) @map("recorded_at") @db.Timestamptz(3)
-  recordedBy    String?   @map("recorded_by") @db.Uuid
-  supersededAt  DateTime? @map("superseded_at") @db.Timestamptz(3)
+  id                 String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId          String    @map("company_id") @db.Uuid
+  employeeId         String    @map("employee_id") @db.Uuid
+  managerId          String    @map("manager_id") @db.Uuid
+  effectiveFrom      DateTime  @map("effective_from") @db.Date
+  effectiveTo        DateTime? @map("effective_to") @db.Date
+  /// The change had no end, and stops here only because the last day was known already.
+  endsWithEmployment Boolean   @default(false) @map("ends_with_employment")
+  recordedAt         DateTime  @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  recordedBy         String?   @map("recorded_by") @db.Uuid
+  supersededAt       DateTime? @map("superseded_at") @db.Timestamptz(3)
 
   employee Employee @relation("employee", fields: [companyId, employeeId], references: [companyId, id])
   manager  Employee @relation("manager", fields: [companyId, managerId], references: [companyId, id])
@@ -111,19 +115,21 @@ model ManagerAssignment {
 
 /// What someone is paid, over time. Reading it needs `compensation.read`.
 model CompensationRecord {
-  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  companyId         String    @map("company_id") @db.Uuid
-  employeeId        String    @map("employee_id") @db.Uuid
-  payType           PayType   @map("pay_type")
-  annualSalaryMinor Int?      @map("annual_salary_minor")
-  hourlyRateMinor   Int?      @map("hourly_rate_minor")
-  overtimeEligible  Boolean   @default(false) @map("overtime_eligible")
-  reason            String    @default("")
-  effectiveFrom     DateTime  @map("effective_from") @db.Date
-  effectiveTo       DateTime? @map("effective_to") @db.Date
-  recordedAt        DateTime  @default(now()) @map("recorded_at") @db.Timestamptz(3)
-  recordedBy        String?   @map("recorded_by") @db.Uuid
-  supersededAt      DateTime? @map("superseded_at") @db.Timestamptz(3)
+  id                 String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId          String    @map("company_id") @db.Uuid
+  employeeId         String    @map("employee_id") @db.Uuid
+  payType            PayType   @map("pay_type")
+  annualSalaryMinor  Int?      @map("annual_salary_minor")
+  hourlyRateMinor    Int?      @map("hourly_rate_minor")
+  overtimeEligible   Boolean   @default(false) @map("overtime_eligible")
+  reason             String    @default("")
+  effectiveFrom      DateTime  @map("effective_from") @db.Date
+  effectiveTo        DateTime? @map("effective_to") @db.Date
+  /// The change had no end, and stops here only because the last day was known already.
+  endsWithEmployment Boolean   @default(false) @map("ends_with_employment")
+  recordedAt         DateTime  @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  recordedBy         String?   @map("recorded_by") @db.Uuid
+  supersededAt       DateTime? @map("superseded_at") @db.Timestamptz(3)
 
   employee Employee @relation(fields: [companyId, employeeId], references: [companyId, id])
 

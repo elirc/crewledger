@@ -13,42 +13,63 @@ interface Edges {
   effectiveFrom: Date;
   effectiveTo: Date | null;
 }
-type Version<Fact> = Fact & Whose & Edges & { recordedAt: Date; recordedBy: string | null };
+type Version<Fact> = Fact &
+  Whose &
+  Edges & { endsWithEmployment: boolean; recordedAt: Date; recordedBy: string | null };
+type Row<Fact> = Fact & Edges & { id: string; endsWithEmployment: boolean };
+
+/** Which versions of the rows to read. */
+interface VersionFilter {
+  recordedAt?: { lte: Date };
+  supersededAt?: Date | null;
+  OR?: { supersededAt: { gt: Date } | null }[];
+}
+const replacedAt = (moment: Date): VersionFilter => ({ supersededAt: moment });
+const knownAt = (moment: Date): VersionFilter => ({
+  recordedAt: { lte: moment },
+  OR: [{ supersededAt: null }, { supersededAt: { gt: moment } }],
+});
 
 /** A table with a row for each version of a fact, see "Effective dating" in docs/data-model.md. */
 interface DatedTable<Fact extends object> {
-  /** The current version of history, oldest first, or the rows that were replaced at a moment. */
-  rows(whose: Whose, supersededAt?: Date): Promise<(Fact & Edges & { id: string })[]>;
+  /** The current version of history unless you ask for others, oldest first. */
+  rows(whose: Whose, which?: VersionFilter): Promise<Row<Fact>[]>;
   /** The columns that say something about the person, without the ones that say when. */
   fact(row: Fact): Fact;
+  /** The part of it by which we tell whether two rows say the same. */
+  decision(row: Fact): Partial<Fact>;
   supersede(whose: Whose, ids: string[], supersededAt: Date): Promise<unknown>;
   insert(versions: Version<Fact>[]): Promise<unknown>;
 }
 
-const versions = (whose: Whose, supersededAt: Date | null = null) =>
-  ({ where: { ...whose, supersededAt }, orderBy: { effectiveFrom: 'asc' } }) as const;
+const versions = (whose: Whose, which: VersionFilter = { supersededAt: null }) =>
+  ({ where: { ...whose, ...which }, orderBy: { effectiveFrom: 'asc' } }) as const;
 
 export type JobFact = Pick<
   JobAssignment,
   'departmentId' | 'positionId' | 'employmentType' | 'weeklyMinutes'
 >;
+const jobFact = ({ departmentId, positionId, employmentType, weeklyMinutes }: JobFact) => ({
+  departmentId,
+  positionId,
+  employmentType,
+  weeklyMinutes,
+});
 export const jobs = (db: Db): DatedTable<JobFact> => ({
-  rows: (whose, at) => db.jobAssignment.findMany(versions(whose, at)),
-  fact: ({ departmentId, positionId, employmentType, weeklyMinutes }) => ({
-    departmentId,
-    positionId,
-    employmentType,
-    weeklyMinutes,
-  }),
+  rows: (whose, which) => db.jobAssignment.findMany(versions(whose, which)),
+  fact: jobFact,
+  decision: jobFact,
   supersede: (whose, ids, supersededAt) =>
     db.jobAssignment.updateMany({ where: { ...whose, id: { in: ids } }, data: { supersededAt } }),
   insert: (data) => db.jobAssignment.createMany({ data }),
 });
 
 export type ManagerFact = Pick<ManagerAssignment, 'managerId'>;
+const managerFact = ({ managerId }: ManagerFact) => ({ managerId });
 export const managers = (db: Db): DatedTable<ManagerFact> => ({
-  rows: (whose, at) => db.managerAssignment.findMany(versions(whose, at)),
-  fact: ({ managerId }) => ({ managerId }),
+  rows: (whose, which) => db.managerAssignment.findMany(versions(whose, which)),
+  fact: managerFact,
+  decision: managerFact,
   supersede: (whose, ids, supersededAt) =>
     db.managerAssignment.updateMany({
       where: { ...whose, id: { in: ids } },
@@ -62,13 +83,19 @@ export type PayFact = Pick<
   'payType' | 'annualSalaryMinor' | 'hourlyRateMinor' | 'overtimeEligible' | 'reason'
 >;
 export const pay = (db: Db): DatedTable<PayFact> => ({
-  rows: (whose, at) => db.compensationRecord.findMany(versions(whose, at)),
+  rows: (whose, which) => db.compensationRecord.findMany(versions(whose, which)),
   fact: ({ payType, annualSalaryMinor, hourlyRateMinor, overtimeEligible, reason }) => ({
     payType,
     annualSalaryMinor,
     hourlyRateMinor,
     overtimeEligible,
     reason,
+  }),
+  decision: ({ payType, annualSalaryMinor, hourlyRateMinor, overtimeEligible }) => ({
+    payType,
+    annualSalaryMinor,
+    hourlyRateMinor,
+    overtimeEligible,
   }),
   supersede: (whose, ids, supersededAt) =>
     db.compensationRecord.updateMany({
@@ -117,20 +144,26 @@ export async function changeHistory<Fact extends object>(
   const days = withinEmployment(await lockEmployment(tx, whose), change.days);
   const cut = (await table.rows(whose)).filter((row) => overlaps(daysOf(row), days));
   const same = cut.filter((row) => isDeepStrictEqual(table.fact(row), fact));
-  if (same.length === cut.length && (fact === null || cover(same.map(daysOf), days))) return false;
+  const endsWithEmployment = change.days.to === null && days.to !== null;
+  const isSaid = () =>
+    cover(same.map(daysOf), days) && (!endsWithEmployment || same.at(-1)!.endsWithEmployment);
+  if (same.length === cut.length && (fact === null || isSaid())) return false;
 
   // Asked after the lock, so that a later version never seems to be recorded earlier.
   const recordedAt = clock.now();
-  const version = (what: Fact, { from, to }: DayRange) => ({
+  const version = (what: Fact, { from, to }: DayRange, endsWithEmployment: boolean) => ({
     ...whose,
     ...what,
     effectiveFrom: toDate(from),
     effectiveTo: to === null ? null : toDate(to),
+    endsWithEmployment,
     recordedAt,
     recordedBy,
   });
   const kept = cut.flatMap((row) =>
-    without(daysOf(row), days).map((rest) => version(table.fact(row), rest)),
+    without(daysOf(row), days).map((rest) =>
+      version(table.fact(row), rest, row.endsWithEmployment && rest.to === daysOf(row).to),
+    ),
   );
   // First, because the database refuses two current rows for one day.
   await table.supersede(
@@ -138,7 +171,7 @@ export async function changeHistory<Fact extends object>(
     cut.map((row) => row.id),
     recordedAt,
   );
-  await table.insert(fact === null ? kept : [...kept, version(fact, days)]);
+  await table.insert(fact === null ? kept : [...kept, version(fact, days, endsWithEmployment)]);
   return true;
 }
 
@@ -151,33 +184,50 @@ export interface Reopening extends Whose {
 }
 
 /**
- * Takes back that everything stops on the end date, and returns what goes on or starts after
- * it. A row that was cut in two becomes one again, so history does not show a change that
- * nobody made.
+ * Takes back that everything stops on the end date. What was planned for later comes back, and
+ * a row that was cut in two becomes one again.
  *
- * Something may have been changed after the end was recorded, such as the manager for the last
- * weeks. Then that goes on, and not what was there before.
+ * Something may have been decided since the end was recorded, such as a counter-offer. When it
+ * has no end, it goes on, and replaces the older plan as it would have done for anybody else.
+ * When it was only meant until the end date, the older plan comes back after it.
+ *
+ * Returns the days on which something goes on or starts, and the first days of plans that are
+ * not coming back.
  */
 export async function reopenHistory<Fact extends object>(
   tx: Db,
   clock: Pick<Clock, 'now'>,
   table: DatedTable<Fact>,
   { companyId, employeeId, endDate, endRecordedAt, recordedBy }: Reopening,
-): Promise<{ fact: Fact; days: DayRange }[]> {
+): Promise<{ reopened: { fact: Fact; days: DayRange }[]; notRestored: Day[] }> {
   const whose = { companyId, employeeId };
-  const last = (await table.rows(whose)).at(-1);
+  const onTheLastDay = (rows: Row<Fact>[]) =>
+    rows.find((row) => daysOf(row).from < endDate && daysOf(row).to === endDate);
+  const last = onTheLastDay(await table.rows(whose));
+  const before = onTheLastDay(await table.rows(whose, knownAt(endRecordedAt)));
+  const isSame = isDeepStrictEqual(last && table.decision(last), before && table.decision(before));
+  const closed = await table.rows(whose, replacedAt(endRecordedAt));
+
   const reopened: { fact: Fact; days: DayRange }[] = [];
-  for (const row of await table.rows(whose, endRecordedAt)) {
-    const { from, to } = daysOf(row);
-    if (from >= endDate) reopened.push({ fact: table.fact(row), days: { from, to } });
-    else if (last && daysOf(last).to === endDate && (to === null || to > endDate)) {
-      reopened.push({ fact: table.fact(last), days: { from: daysOf(last).from, to } });
+  const notRestored: Day[] = [];
+  // Without a row there is nobody to say until when. Nobody removes a manager for a few weeks.
+  if (!isSame && (!last || last.endsWithEmployment)) {
+    if (last)
+      reopened.push({ fact: table.fact(last), days: { from: daysOf(last).from, to: null } });
+    notRestored.push(...closed.map((row) => daysOf(row).from).filter((from) => from >= endDate));
+  } else {
+    for (const row of closed) {
+      const { from, to } = daysOf(row);
+      if (from >= endDate) reopened.push({ fact: table.fact(row), days: { from, to } });
+      else if (last && isSame) {
+        reopened.push({ fact: table.fact(last), days: { from: daysOf(last).from, to } });
+      } else reopened.push({ fact: table.fact(row), days: { from: endDate, to } });
     }
   }
   for (const change of reopened) {
     await changeHistory(tx, clock, table, { ...whose, ...change, recordedBy });
   }
-  return reopened;
+  return { reopened, notRestored };
 }
 
 export const daysOf = (row: Edges): DayRange => ({

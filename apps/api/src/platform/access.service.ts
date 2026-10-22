@@ -69,6 +69,19 @@ export class AccessService {
     return count === 1;
   }
 
+  /** The ones of these employees that the permission covers. For a list, instead of `can`. */
+  async covered(
+    actor: UserActor,
+    permission: Permission,
+    employeeIds: string[],
+  ): Promise<Set<string>> {
+    const rows = await this.prisma.client.employee.findMany({
+      where: { AND: [{ id: { in: employeeIds } }, await this.employeeFilter(actor, permission)] },
+      select: { id: true },
+    });
+    return new Set(rows.map((row) => row.id));
+  }
+
   /** Someone in another company does not exist as far as the caller can tell. */
   async assert(actor: UserActor, permission: Permission, employeeId: string): Promise<void> {
     if (await this.can(actor, permission, employeeId)) return;

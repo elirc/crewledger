@@ -41,26 +41,41 @@ export function useMayChange(person: EmployeeProfile): boolean {
   return person.isSelf ? can(me, 'employee.update', 'company') : person.canUpdateContact;
 }
 
+/** The first day of a change, which decides what the rest of the form starts with. */
+export function useFirstDay(person: EmployeeProfile) {
+  const today = useMe().today ?? '';
+  const [entered, setEntered] = useState(today > person.startDate ? today : person.startDate);
+  const [day, setDay] = useState(entered);
+  const enter = (value: string) => {
+    setEntered(value);
+    // Not for half a year while someone types, or the rest of the form would change with it.
+    if (isWholeDay(value)) setDay(value);
+  };
+  return { entered, enter, day };
+}
+
 /**
  * The days of a change, for a form. The page speaks about the last day that is included. Says
  * which entries the change takes the place of, because that is easy to overlook.
  */
 export function ChangedDays<T extends Dated>({
   person,
+  first,
   entries,
   describe,
 }: {
   person: EmployeeProfile;
+  first: ReturnType<typeof useFirstDay>;
   entries: T[];
   describe: (entry: T) => string;
 }) {
-  const today = useMe().today ?? '';
-  const [from, setFrom] = useState(today > person.startDate ? today : person.startDate);
+  const { entered: from, enter } = first;
   const [last, setLast] = useState('');
   const end = dayAfter(last);
+  // Also one that starts on the first day itself, because nothing is left of it.
   const replaced = entries.filter(
     ({ effectiveFrom }) =>
-      isWholeDay(from) && effectiveFrom > from && (end === '' || effectiveFrom < end),
+      isWholeDay(from) && effectiveFrom >= from && (end === '' || effectiveFrom < end),
   );
   return (
     <>
@@ -71,7 +86,7 @@ export function ChangedDays<T extends Dated>({
           type="date"
           min={person.startDate}
           value={from}
-          onChange={(event) => setFrom(event.target.value)}
+          onChange={(event) => enter(event.target.value)}
         />
         <Field
           label="Last day, if there is one"

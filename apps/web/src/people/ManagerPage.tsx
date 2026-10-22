@@ -9,7 +9,7 @@ import { FormDialog } from '../shared/FormDialog';
 import { useMe } from '../shared/me';
 import { PersonField } from '../shared/PersonField';
 import { Button, EmptyState, ErrorMessage, Loading } from '../shared/ui';
-import { ChangedDays, changedDays, useMayChange, withDates } from './dated';
+import { ChangedDays, changedDays, useFirstDay, useMayChange, withDates } from './dated';
 import { usePerson } from './ProfileLayout';
 import { historyQuery, useReloadPeople, type Entry } from './queries';
 
@@ -61,6 +61,11 @@ export function ManagerPage() {
 function ChangeDialog({ managers, onClose }: { managers: ManagerEntry[]; onClose: () => void }) {
   const person = usePerson();
   const reload = useReloadPeople();
+  const first = useFirstDay(person);
+  const start = managers.find(
+    ({ effectiveFrom, effectiveTo }) =>
+      effectiveFrom <= first.day && (effectiveTo === null || effectiveTo > first.day),
+  );
   return (
     <FormDialog
       title={`Change the manager of ${person.firstName} ${person.lastName}`}
@@ -75,12 +80,19 @@ function ChangeDialog({ managers, onClose }: { managers: ManagerEntry[]; onClose
         await reload();
       }}
     >
-      <ChangedDays person={person} entries={managers} describe={(entry) => entry.manager.name} />
+      <ChangedDays
+        person={person}
+        first={first}
+        entries={managers}
+        describe={(entry) => entry.manager.name}
+      />
       <PersonField
+        // Starts again with the manager on the first day, when that is another one.
+        key={start?.effectiveFrom ?? NOBODY}
         legend="New manager"
         name="managerId"
         nobody={NOBODY}
-        defaultValue={person.manager ?? { id: '', name: NOBODY }}
+        defaultValue={start?.manager ?? { id: '', name: NOBODY }}
         without={person.id}
       />
     </FormDialog>

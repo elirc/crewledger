@@ -137,6 +137,7 @@ describe('checklists', () => {
         ['2027-02-19', 'hr'],
         ['2027-02-26', 'employee'],
         ['2027-02-28', 'employee'],
+        ['2027-03-01', 'hr'],
         ['2027-03-01', 'it'],
         ['2027-03-15', 'hr'],
       ]);
@@ -179,7 +180,7 @@ describe('checklists', () => {
       ]);
 
       // Leaving has a template of its own, and so has every other company.
-      expect((await leave(f.petra, '2027-03-01')).tasks).toHaveLength(6);
+      expect((await leave(f.petra, '2027-03-01')).tasks).toHaveLength(7);
       const other = await fernhill(t);
       expect((await welcome(other.petra)).tasks).toHaveLength(8);
     });

@@ -204,7 +204,8 @@ that someone is in the middle of. `checklists.day_zero` is the day that those da
 event only says that something about an employee changed. The consumer compares `day_zero` with
 the employee's dates, and when they differ it deletes the checklist and makes a new one if one
 is needed. What was ticked off on the old one is in the audit log only, with the title of the
-task.
+task. The onboarding checklist stays as it is when someone leaves, also when tasks on it are still
+open. Removing those would need a way to bring them back when the person stays after all.
 
 ### Documents
 

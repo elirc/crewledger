@@ -253,7 +253,7 @@ describe('approval delegations', () => {
           action: 'approval_delegation.created',
           details,
         },
-        { ...entry, action: 'approval_delegation.revoked' },
+        { ...entry, action: 'approval_delegation.revoked', details },
       ]);
     });
 

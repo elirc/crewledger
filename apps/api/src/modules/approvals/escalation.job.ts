@@ -27,7 +27,13 @@ export class EscalationJob {
     let after: string | undefined;
     for (;;) {
       const due = await this.prisma.client.approvalStep.findMany({
-        where: { status: 'waiting', dueAt: { lte: now }, id: { gt: after } },
+        where: {
+          status: 'waiting',
+          dueAt: { lte: now },
+          id: { gt: after },
+          // Nobody can sign in to a suspended one, neither the assignee nor who comes next.
+          request: { requester: { company: { status: 'active' } } },
+        },
         orderBy: { id: 'asc' },
         take: BATCH,
         select: { id: true, companyId: true },

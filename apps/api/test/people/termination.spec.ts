@@ -233,27 +233,39 @@ describe('leaving', () => {
       });
     });
 
-    it('ends a job that was only meant until the end date', async () => {
+    it('goes on with a new job, unless it was only meant until the end date', async () => {
       const { departmentId, positionId } = await t.prisma.jobAssignment.findFirstOrThrow({
         where: { employeeId: petra.id },
       });
+      const job = { departmentId, positionId, employmentType: 'part_time' };
+      const changeHours = (weeklyMinutes: number, effectiveTo: Day | null) =>
+        admin
+          .post(`/api/app/employees/${petra.id}/job-changes`)
+          .send({ ...job, weeklyMinutes, effectiveFrom: '2026-11-01', effectiveTo })
+          .expect(200);
+      const hours = async () => {
+        const jobs = await t.prisma.jobAssignment.findMany({
+          where: { employeeId: petra.id, supersededAt: null },
+          orderBy: { effectiveFrom: 'asc' },
+        });
+        return jobs.map((row) => [toDay(row.effectiveFrom), row.weeklyMinutes]);
+      };
       await leave(admin, '2026-12-01').expect(200);
       itIs('2026-10-22');
-      const job = { departmentId, positionId, employmentType: 'part_time', weeklyMinutes: 1_200 };
-      await admin
-        .post(`/api/app/employees/${petra.id}/job-changes`)
-        .send({ ...job, effectiveFrom: '2026-11-01', effectiveTo: '2026-12-01' })
-        .expect(200);
+      await changeHours(1_200, '2026-12-01');
       await undo().expect(200);
-      const jobs = await t.prisma.jobAssignment.findMany({
-        where: { employeeId: petra.id, supersededAt: null },
-        orderBy: { effectiveFrom: 'asc' },
-      });
-      expect(jobs.map((row) => [toDay(row.effectiveFrom), row.weeklyMinutes])).toEqual([
+      const after = [
         ['2024-01-01', 2_400],
         ['2026-11-01', 1_200],
-        ['2026-12-01', 2_400],
-      ]);
+      ];
+      expect(await hours()).toEqual([...after, ['2026-12-01', 2_400]]);
+
+      itIs('2026-10-23');
+      await leave(admin, '2026-12-01').expect(200);
+      itIs('2026-10-24');
+      await changeHours(1_800, null);
+      await undo().expect(200);
+      expect(await hours()).toEqual([after[0], ['2026-11-01', 1_800]]);
     });
 
     it('goes on with a first manager who was given in the last weeks', async () => {

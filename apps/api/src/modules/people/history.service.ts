@@ -98,8 +98,8 @@ export class HistoryService {
     const whose = { companyId: actor.companyId, employeeId: id };
 
     await this.prisma.transaction(async (tx) => {
-      const employment = await lockEmployment(tx, whose);
-      const days = withinEmployment(employment, { from: effectiveFrom, to: effectiveTo });
+      const asked = { from: effectiveFrom, to: effectiveTo };
+      const days = withinEmployment(await lockEmployment(tx, whose), asked);
       const before = (await jobs(tx).rows(whose)).filter((row) => overlaps(daysOf(row), days));
 
       const own = await this.org.ownDepartments(tx, actor);
@@ -120,7 +120,7 @@ export class HistoryService {
       });
 
       const recordedBy = actor.userId;
-      const planned = { ...whose, days, fact, recordedBy };
+      const planned = { ...whose, days: asked, fact, recordedBy };
       if (!(await changeHistory(tx, this.clock, jobs(tx), planned))) return;
       const target = { type: 'employee', id, companyId: actor.companyId };
       await this.audit.record(tx, actor, 'job.changed', target, change);
@@ -144,13 +144,13 @@ export class HistoryService {
 
     await this.prisma.transaction(async (tx) => {
       await lockReportingLines(tx, actor.companyId);
-      const employment = await lockEmployment(tx, whose);
-      const days = withinEmployment(employment, { from: effectiveFrom, to: effectiveTo });
+      const asked = { from: effectiveFrom, to: effectiveTo };
+      const days = withinEmployment(await lockEmployment(tx, whose), asked);
       if (managerId !== null) {
         await assertCanReportTo(tx, whose, managerId, days, actor.employeeId);
       }
       const fact = managerId === null ? null : { managerId };
-      const planned = { ...whose, days, fact, recordedBy: actor.userId };
+      const planned = { ...whose, days: asked, fact, recordedBy: actor.userId };
       if (!(await changeHistory(tx, this.clock, managers(tx), planned))) return;
       const target = { type: 'employee', id, companyId: actor.companyId };
       await this.audit.record(tx, actor, 'manager.changed', target, change);

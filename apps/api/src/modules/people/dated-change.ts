@@ -130,6 +130,9 @@ export function withinEmployment(employment: DayRange, days: DayRange): DayRange
  * nothing is true on them, such as for someone without a manager. Rows are never edited, see
  * "Changing history" in docs/data-model.md.
  *
+ * Pass the days as someone asked for them. A change without an end is cut at the end of the
+ * employment here, and we have to remember that it had none.
+ *
  * Returns false when it was like that already. Then nothing is written, so a request that is
  * sent twice does not cut history, or a pay period, into more pieces.
  */

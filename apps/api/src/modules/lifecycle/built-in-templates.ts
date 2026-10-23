@@ -29,6 +29,11 @@ export const builtInTemplates: Record<ChecklistKind, ChecklistTemplateTask[]> = 
     },
     { title: 'Check your address for the last papers', assignee: 'employee', dayOffset: -3 },
     { title: 'Hand in the laptop, the keys and the badge', assignee: 'employee', dayOffset: -1 },
+    {
+      title: 'Check that the laptop, the keys and the badge are back',
+      assignee: 'hr',
+      dayOffset: 0,
+    },
     { title: 'Close the laptop login and the email address', assignee: 'it', dayOffset: 0 },
     { title: 'Send the certificate of employment', assignee: 'hr', dayOffset: 14 },
   ],

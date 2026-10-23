@@ -14,6 +14,8 @@ import {
   type Person,
 } from './fernhill';
 
+type Subject = Awaited<ReturnType<typeof ask>>;
+
 const url = '/api/app/approval-delegations';
 /** Monday to Friday, as [from, to). */
 const thisWeek = { from: '2026-10-19', to: '2026-10-24' };
@@ -54,6 +56,8 @@ describe('approval delegations', () => {
     await ask(t, f.petra, f.petra, { subjectType });
     return stepFor(f.hana);
   };
+  const isWaitingFor = async (person: Person, { subjectType, subjectId }: Subject) =>
+    t.app.get(ApprovalsService).isWaitingFor(await actorOf(t, person), subjectType, subjectId);
   const chain = (...kinds: string[]) =>
     t.prisma.approvalPolicy.create({
       data: {
@@ -70,7 +74,7 @@ describe('approval delegations', () => {
       const step = await leave();
       const [waiting] = (await boxOf(dele, 'waiting')).items;
       expect(waiting).toMatchObject({ stepId: step, onBehalfOf: name(f.hana) });
-      await decide(dele, step).expect(204);
+      await decide(dele, step, { decision: 'approve', comment: 'Luis covers' }).expect(204);
 
       expect(await t.prisma.approvalStep.findUniqueOrThrow({ where: { id: step } })).toMatchObject({
         status: 'approved',
@@ -78,12 +82,15 @@ describe('approval delegations', () => {
         decidedBy: dele.user.id,
       });
       const both = { assignee: name(f.hana), decidedBy: name(dele) };
-      for (const [person, box] of [
-        [f.petra, 'sent'],
-        [f.hana, 'done'],
-        [dele, 'done'],
+      // Hana can catch up on what was decided for her, but Dele's words were not for her.
+      for (const [person, box, comment] of [
+        [f.petra, 'sent', 'Luis covers'],
+        [f.hana, 'done', undefined],
+        [dele, 'done', 'Luis covers'],
       ] as const) {
-        expect((await boxOf(person, box)).items).toMatchObject([{ steps: [both] }]);
+        const { items } = await boxOf(person, box);
+        expect(items).toMatchObject([{ steps: [both] }]);
+        expect(items[0]!.steps[0]!.comment).toBe(comment);
       }
     });
 
@@ -108,14 +115,10 @@ describe('approval delegations', () => {
 
     it('open the subject to the delegate for as long as it waits', async () => {
       await give(f.sol, dele).expect(201);
-      const { subjectType, subjectId } = await ask(t, f.hana, f.petra, {
-        subjectType: 'compensation_change',
-      });
-      const waitsFor = async (person: Person) =>
-        t.app.get(ApprovalsService).isWaitingFor(await actorOf(t, person), subjectType, subjectId);
-      expect(await waitsFor(dele)).toBe(true);
+      const change = await ask(t, f.hana, f.petra, { subjectType: 'compensation_change' });
+      expect(await isWaitingFor(dele, change)).toBe(true);
       await decide(dele, await stepFor(dele)).expect(204);
-      expect(await waitsFor(dele)).toBe(false);
+      expect(await isWaitingFor(dele, change)).toBe(false);
     });
   });
 
@@ -184,12 +187,24 @@ describe('approval delegations', () => {
   describe('keep two steps with two people', () => {
     it('when the second approver chose the first one', async () => {
       await chain('line_manager', 'managers_manager');
-      await ask(t, f.hana, f.petra, { subjectType: 'compensation_change' });
+      const change = await ask(t, f.hana, f.petra, { subjectType: 'compensation_change' });
       await decide(f.owen, await stepFor(f.owen)).expect(204);
       await give(f.marta, f.owen).expect(201);
+      expect((await boxOf(f.owen, 'waiting')).items).toEqual([]);
+      expect(await isWaitingFor(f.owen, change)).toBe(false);
       const res = await decide(f.owen, await stepFor(f.marta)).expect(403);
       expect(res.body.code).toBe('already_approved');
       await decide(f.marta, await stepFor(f.marta)).expect(204);
+    });
+
+    it('when both approvers chose the same one', async () => {
+      const change = await ask(t, f.hana, f.petra, { subjectType: 'compensation_change' });
+      await give(f.sol, dele).expect(201);
+      await give(f.greta, dele).expect(201);
+      await decide(dele, await stepFor(dele)).expect(204);
+      expect((await boxOf(dele, 'waiting')).items).toEqual([]);
+      expect(await isWaitingFor(dele, change)).toBe(false);
+      await decide(f.greta, await stepFor(f.greta)).expect(204);
     });
 
     it('when the delegate would be asked next', async () => {
@@ -230,13 +245,13 @@ describe('approval delegations', () => {
       await f.hana.client.delete(`${url}/${body.id}`).expect(204);
       expect((await dele.client.get(url)).body).toEqual({ items: [] });
 
-      const { id: delegateId } = dele.user;
+      const details = { delegateId: dele.user.id, ...thisWeek, subjectType: null };
       const entry = { actorId: f.hana.user.id, targetId: body.id };
       expect(await t.prisma.auditEntry.findMany({ orderBy: { id: 'asc' } })).toMatchObject([
         {
           ...entry,
           action: 'approval_delegation.created',
-          details: { delegateId, ...thisWeek, subjectType: null },
+          details,
         },
         { ...entry, action: 'approval_delegation.revoked' },
       ]);

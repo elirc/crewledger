@@ -114,8 +114,7 @@ export class ApprovalsService {
       const step = await this.steps.lock(tx, companyId, stepId);
       if (!step) throw AppError.notFound('The approval step');
       const { request, assignee } = step;
-      if (!assignee || !(await this.mayDecide(tx, actor, { id: stepId })))
-        throw AppError.forbidden();
+      if (!assignee || !(await this.mayDecide(tx, actor, stepId))) throw AppError.forbidden();
       if (isOwn(request, assignee)) {
         throw new AppError(403, 'own_request', 'Someone else has to decide on your own request');
       }
@@ -166,10 +165,12 @@ export class ApprovalsService {
     subjectType: ApprovalSubjectType,
     subjectId: string,
   ): Promise<boolean> {
-    return this.mayDecide(this.prisma.client, actor, {
-      status: 'waiting',
-      request: { subjectType, subjectId },
-    });
+    const db = this.prisma.client;
+    if (!(await this.isUsable(db, actor))) return false;
+    const where = {
+      AND: [await this.waitingFor(db, actor), { request: { subjectType, subjectId } }],
+    };
+    return (await db.approvalStep.count({ where })) > 0;
   }
 
   /** What waits comes in the order it was sent, and everything else with the newest first. */
@@ -209,7 +210,7 @@ export class ApprovalsService {
     const waiting = box === 'waiting';
     const steps = await db.approvalStep.findMany({
       where: waiting
-        ? { AND: [await this.openTo(db, actor), { status: 'waiting', id: { gt: cursor } }] }
+        ? { AND: [await this.waitingFor(db, actor), { id: { gt: cursor } }] }
         : {
             companyId,
             // Also what a colleague decided for them, so that they can catch up afterwards.
@@ -226,7 +227,8 @@ export class ApprovalsService {
 
   /**
    * A comment can say something about pay, and an approver sees pay only while a request waits
-   * for them. So with `isOver` they get no comments but those of their own steps.
+   * for them. So with `isOver` they get no comments but their own. Someone whose delegate
+   * decided can see who it was and what came out, but not the words.
    */
   private async describe(
     { companyId, userId }: UserActor,
@@ -263,9 +265,7 @@ export class ApprovalsService {
         dueAt: (step.status === 'waiting' && step.dueAt?.toISOString()) || null,
         decidedAt: step.decidedAt?.toISOString() ?? null,
         decidedBy: anyone(step.decidedBy),
-        ...(!isOver || step.assigneeId === userId || step.decidedBy === userId
-          ? { comment: step.comment }
-          : {}),
+        ...(!isOver || step.decidedBy === userId ? { comment: step.comment } : {}),
       })),
       stepId,
       onBehalfOf: assigneeId === userId ? null : anyone(assigneeId),
@@ -307,13 +307,27 @@ export class ApprovalsService {
     };
   }
 
-  private async mayDecide(
-    db: Db,
-    actor: UserActor,
-    which: Prisma.ApprovalStepWhereInput,
-  ): Promise<boolean> {
+  /**
+   * Leaves out requests where they approved a step already, which can happen when several
+   * people chose the same delegate. Their part in those is over, and so is what they may see.
+   */
+  private async waitingFor(db: Db, actor: UserActor): Promise<Prisma.ApprovalStepWhereInput> {
+    const { userId } = actor;
+    const approved: Prisma.ApprovalStepWhereInput = {
+      status: 'approved',
+      OR: [{ decidedBy: userId }, { assigneeId: userId }],
+    };
+    return {
+      AND: [
+        await this.openTo(db, actor),
+        { status: 'waiting', request: { steps: { none: approved } } },
+      ],
+    };
+  }
+
+  private async mayDecide(db: Db, actor: UserActor, stepId: string): Promise<boolean> {
     if (!(await this.isUsable(db, actor))) return false;
-    const where = { AND: [which, await this.openTo(db, actor)] };
+    const where = { AND: [{ id: stepId }, await this.openTo(db, actor)] };
     return (await db.approvalStep.count({ where })) > 0;
   }
 

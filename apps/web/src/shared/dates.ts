@@ -11,6 +11,18 @@ export function formatDay(value: string): string {
   return day.format(new Date(`${value}T00:00:00Z`));
 }
 
+/** `2026-10-05T15:15:00Z` as `5 Oct 2026, 10:15`, by the clock of the company. */
+export function formatMoment(value: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone,
+  }).format(new Date(value));
+}
+
 /**
  * The API works with the first day that something is over. People expect the last day that it
  * still is, so convert with these two and nowhere else. See ADR 3.

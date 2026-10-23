@@ -1,4 +1,4 @@
-import { dayAfter, formatDay, isWholeDay, lastDay } from './dates';
+import { dayAfter, formatDay, formatMoment, isWholeDay, lastDay } from './dates';
 import { formatHours, hoursToType, parseHours } from './hours';
 import { formatMoney, parseMoney } from './money';
 
@@ -18,6 +18,15 @@ describe('days', () => {
   it.each(['', '0002-12-31', '20266-12-31'])('are not made up from %j', (text) => {
     expect(isWholeDay(text)).toBe(false);
     expect(dayAfter(text)).toBe(text);
+  });
+});
+
+describe('moments', () => {
+  it('are told by the clock of the company, which can still be on the day before', () => {
+    expect(formatMoment('2026-10-05T15:15:00.000Z', 'America/Chicago')).toBe('5 Oct 2026, 10:15');
+    expect(formatMoment('2026-10-05T03:00:00.000Z', 'America/Chicago')).toBe('4 Oct 2026, 22:00');
+    // An hour later than in summer, seen from UTC.
+    expect(formatMoment('2026-11-02T15:15:00.000Z', 'America/Chicago')).toBe('2 Nov 2026, 09:15');
   });
 });
 

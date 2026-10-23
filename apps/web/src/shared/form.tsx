@@ -3,6 +3,7 @@ import type {
   InputHTMLAttributes,
   ReactNode,
   SelectHTMLAttributes,
+  TextareaHTMLAttributes,
 } from 'react';
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from './api';
@@ -135,6 +136,24 @@ export function SelectField({
       <label htmlFor={field.id}>{label}</label>
       {field.hint}
       <select {...select} {...field.control} />
+      {field.error}
+    </div>
+  );
+}
+
+/** For more than one line. */
+export function TextAreaField({
+  label,
+  hint,
+  error,
+  ...area
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & FieldProps) {
+  const field = useField({ name: area.name, hint, error });
+  return (
+    <div className="field">
+      <label htmlFor={field.id}>{label}</label>
+      {field.hint}
+      <textarea rows={3} {...area} {...field.control} />
       {field.error}
     </div>
   );

@@ -49,8 +49,8 @@ export class ChecklistsConsumer {
     const { employeeId } = payload;
 
     await this.prisma.transaction(async (tx) => {
-      // This locks the employee, so a second delivery waits here until the first one is done.
-      const employment = await this.people.employment(tx, companyId, employeeId);
+      // A second delivery waits here until the first one is done.
+      const employment = await this.people.lockEmployment(tx, companyId, employeeId);
       const dayZero = kind === 'onboarding' ? employment.from : employment.to;
 
       const existing = await tx.checklist.findUnique({

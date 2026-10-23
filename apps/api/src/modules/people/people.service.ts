@@ -163,10 +163,10 @@ export class PeopleService {
   }
 
   /**
-   * The days someone is employed. Nobody else can change them until the transaction is over.
-   * Does not check who is asking.
+   * The days someone is employed. Nobody else can change them, or the job, until the transaction
+   * is over. Does not check who is asking.
    */
-  employment(tx: Db, companyId: string, employeeId: string): Promise<DayRange> {
+  lockEmployment(tx: Db, companyId: string, employeeId: string): Promise<DayRange> {
     return lockEmployment(tx, { companyId, employeeId });
   }
 

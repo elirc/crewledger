@@ -94,12 +94,10 @@ export class ChecklistsService {
     const { employeeId, kind } = task.checklist;
     await this.access.assert(actor, 'checklist.update', employeeId);
     // Not a 403, because that would say that this person is leaving.
-    if (
-      kind === 'offboarding' &&
-      !(await this.access.can(actor, 'employee.read_private', employeeId))
-    ) {
-      throw AppError.notFound('The task');
-    }
+    const visible = await this.prisma.client.checklist.count({
+      where: { AND: [await this.readable(actor), { id: task.checklistId }] },
+    });
+    if (visible === 0) throw AppError.notFound('The task');
     const mayTickOff = await this.rightsOver(actor, [employeeId]);
     if (!mayTickOff(employeeId, task.assignee)) {
       throw new AppError(403, 'not_your_task', 'Someone else has to tick off this task');
@@ -129,8 +127,8 @@ export class ChecklistsService {
   }
 
   /**
-   * That there is an offboarding checklist says that someone is going to leave. Only people
-   * with `employee.read_private` may know that before it happens.
+   * The checklists that the actor may know about. An offboarding checklist says that someone is
+   * going to leave, and only people with `employee.read_private` may know that before it happens.
    */
   private async readable(actor: UserActor): Promise<Prisma.ChecklistWhereInput> {
     const [allowed, seesPlans] = await Promise.all([

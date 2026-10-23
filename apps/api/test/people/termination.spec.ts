@@ -357,6 +357,12 @@ describe('leaving', () => {
     });
     const res = await leave(partner, '2026-12-01').expect(409);
     expect(res.body.code).toBe('last_company_admin');
+    // Someone who leaves later does not help, because then nobody is left after that.
+    const ines = await t.make.employee(companyId, { endDate: '2026-12-31' });
+    await withRoles(['company_admin'], { employee: ines });
+    await leave(partner, '2026-12-01').expect(409);
+    const { id } = await t.make.employee(companyId, { departmentId: warehouse.id });
+    await leave(partner, '2026-12-01', id).expect(200);
     await withRoles(['company_admin'], { employee: hana });
     await leave(partner, '2026-12-01').expect(200);
   });

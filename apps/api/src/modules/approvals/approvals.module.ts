@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuditModule } from '../audit';
 import { CompaniesModule } from '../companies';
 import { ApprovalPoliciesController } from './approval-policies.controller';
 import { ApprovalPoliciesService } from './approval-policies.service';
@@ -11,7 +12,7 @@ import { EscalationJob } from './escalation.job';
 import { StepsService } from './steps.service';
 
 @Module({
-  imports: [CompaniesModule],
+  imports: [AuditModule, CompaniesModule],
   controllers: [ApprovalsController, ApprovalPoliciesController, DelegationsController],
   providers: [
     ApprovalsService,

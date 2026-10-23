@@ -54,6 +54,7 @@ flowchart BT
   people --> org
   people --> identity
   approvals --> companies
+  approvals --> audit
   people --> approvals
   time --> people
   time --> approvals

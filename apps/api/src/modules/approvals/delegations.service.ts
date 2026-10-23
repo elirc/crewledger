@@ -5,12 +5,13 @@ import type {
   CreateApprovalDelegation,
 } from '@crewledger/contracts';
 import { toDate, toDay, type Day } from '@crewledger/dates';
-import type { ApprovalDelegation, Db, Prisma } from '@crewledger/db';
+import type { ApprovalDelegation, Db } from '@crewledger/db';
 import type { UserActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
 import { DirectoryService } from '../../platform/directory.service';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
+import { AuditService } from '../audit';
 
 /** Someone who lets the reader decide in their place. */
 export interface Delegator {
@@ -25,6 +26,7 @@ export class DelegationsService {
     private readonly prisma: PrismaService,
     private readonly clock: Clock,
     private readonly directory: DirectoryService,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -97,8 +99,7 @@ export class DelegationsService {
           subjectType,
         },
       });
-      const { delegateId } = row;
-      await this.audit(tx, actor, 'created', row.id, { delegateId, from, to, subjectType });
+      await this.record(tx, actor, 'created', row);
       return (await this.describe(tx, companyId, [row]))[0]!;
     });
   }
@@ -107,11 +108,11 @@ export class DelegationsService {
   async revoke(actor: UserActor, id: string): Promise<void> {
     const { companyId, userId } = actor;
     await this.prisma.transaction(async (tx) => {
-      const { count } = await tx.approvalDelegation.updateMany({
+      const [revoked] = await tx.approvalDelegation.updateManyAndReturn({
         where: { companyId, id, delegatorId: userId, revokedAt: null },
         data: { revokedAt: this.clock.now() },
       });
-      if (count === 1) return this.audit(tx, actor, 'revoked', id, {});
+      if (revoked) return this.record(tx, actor, 'revoked', revoked);
       const known = await tx.approvalDelegation.count({
         where: { companyId, id, delegatorId: userId },
       });
@@ -137,24 +138,20 @@ export class DelegationsService {
     }));
   }
 
-  private async audit(
+  private record(
     tx: Db,
-    { companyId, userId, type }: UserActor,
+    actor: UserActor,
     action: 'created' | 'revoked',
-    id: string,
-    details: Prisma.InputJsonObject,
+    row: ApprovalDelegation,
   ): Promise<void> {
-    await tx.auditEntry.create({
-      data: {
-        companyId,
-        actorId: userId,
-        actorType: type,
-        action: `approval_delegation.${action}`,
-        targetType: 'approval_delegation',
-        targetId: id,
-        details,
-      },
-    });
+    const { id, companyId, delegateId, effectiveFrom, effectiveTo, subjectType } = row;
+    return this.audit.record(
+      tx,
+      actor,
+      `approval_delegation.${action}`,
+      { type: 'approval_delegation', id, companyId },
+      { delegateId, from: toDay(effectiveFrom), to: toDay(effectiveTo), subjectType },
+    );
   }
 }
 

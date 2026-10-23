@@ -181,6 +181,22 @@ A company admin sees nobody's pay, and also manages things that could open it. S
   their own, that is in the audit log.
 - **Audit log.** It records that pay changed and who changed it, never the amount.
 
+## Checklists
+
+`checklist.update` says whose checklists you may change. Each task also says who has to do it:
+
+| A task for | Can be ticked off, and opened again, by |
+| --- | --- |
+| The employee | Everyone with `checklist.update` for them |
+| Their manager | The same people, but not the employee |
+| HR or IT | People who have `employee.update` for them too, but not the employee |
+
+So nobody can say about themself that someone else has done their part, also not a company admin.
+There is no role for IT. HR ticks those tasks off when IT says that they are done.
+
+An offboarding checklist also needs `employee.read_private`, because it says that someone is
+going to leave. Managers do not have that. For them it is as if the checklist is not there.
+
 ## Approvals
 
 Deciding on a request is not in the matrix, because it does not come from a role. Only the

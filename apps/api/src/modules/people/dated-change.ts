@@ -16,11 +16,12 @@ interface Edges {
 type Version<Fact> = Fact &
   Whose &
   Edges & { endsWithEmployment: boolean; recordedAt: Date; recordedBy: string | null };
-type Row<Fact> = Fact & Edges & { id: string; endsWithEmployment: boolean };
+type Row<Fact> = Fact & Edges & { id: string; endsWithEmployment: boolean; recordedAt: Date };
 
 /** Which versions of the rows to read. */
 interface VersionFilter {
-  recordedAt?: { lte: Date };
+  recordedAt?: { lte: Date } | { gt: Date };
+  endsWithEmployment?: true;
   supersededAt?: Date | null;
   OR?: { supersededAt: { gt: Date } | null }[];
 }
@@ -28,6 +29,11 @@ const replacedAt = (moment: Date): VersionFilter => ({ supersededAt: moment });
 const knownAt = (moment: Date): VersionFilter => ({
   recordedAt: { lte: moment },
   OR: [{ supersededAt: null }, { supersededAt: { gt: moment } }],
+});
+/** Changes without an end, also ones that were replaced again. */
+const openSince = (moment: Date): VersionFilter => ({
+  recordedAt: { gt: moment },
+  endsWithEmployment: true,
 });
 
 /** A table with a row for each version of a fact, see "Effective dating" in docs/data-model.md. */
@@ -192,7 +198,8 @@ export interface Reopening extends Whose {
  *
  * Something may have been decided since the end was recorded, such as a counter-offer. When it
  * has no end, it goes on, and replaces the older plan as it would have done for anybody else.
- * When it was only meant until the end date, the older plan comes back after it.
+ * When it was only meant until the end date, what comes after it is the last thing that was
+ * decided without an end, or else the older plan.
  *
  * Returns the days on which something goes on or starts, and the first days of plans that are
  * not coming back.
@@ -208,21 +215,28 @@ export async function reopenHistory<Fact extends object>(
     rows.find((row) => daysOf(row).from < endDate && daysOf(row).to === endDate);
   const last = onTheLastDay(await table.rows(whose));
   const before = onTheLastDay(await table.rows(whose, knownAt(endRecordedAt)));
-  const isSame = isDeepStrictEqual(last && table.decision(last), before && table.decision(before));
+  const isSame = (one?: Row<Fact>, other?: Row<Fact>) =>
+    isDeepStrictEqual(one && table.decision(one), other && table.decision(other));
   const closed = await table.rows(whose, replacedAt(endRecordedAt));
+  const newest = (await table.rows(whose, openSince(endRecordedAt)))
+    .sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime())
+    .at(-1);
 
   const reopened: { fact: Fact; days: DayRange }[] = [];
   const notRestored: Day[] = [];
-  // Without a row there is nobody to say until when. Nobody removes a manager for a few weeks.
-  if (!isSame && (!last || last.endsWithEmployment)) {
-    if (last)
-      reopened.push({ fact: table.fact(last), days: { from: daysOf(last).from, to: null } });
+  // Without a row there is nothing to say until when. Nobody removes a manager for a few weeks.
+  const isReplaced = last ? newest && !isSame(newest, before) : before;
+  if (isReplaced) {
+    if (last && newest) {
+      const from = last.endsWithEmployment ? daysOf(last).from : endDate;
+      reopened.push({ fact: table.fact(newest), days: { from, to: null } });
+    }
     notRestored.push(...closed.map((row) => daysOf(row).from).filter((from) => from >= endDate));
   } else {
     for (const row of closed) {
       const { from, to } = daysOf(row);
       if (from >= endDate) reopened.push({ fact: table.fact(row), days: { from, to } });
-      else if (last && isSame) {
+      else if (last && isSame(last, before)) {
         reopened.push({ fact: table.fact(last), days: { from: daysOf(last).from, to } });
       } else reopened.push({ fact: table.fact(row), days: { from: endDate, to } });
     }

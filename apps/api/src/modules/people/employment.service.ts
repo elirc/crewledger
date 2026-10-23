@@ -208,13 +208,23 @@ export class EmploymentService {
     throw new AppError(403, 'own_employment', 'Someone else has to do this for you');
   }
 
-  /** Only a company admin can make someone a company admin, so the last one cannot be replaced. */
+  /**
+   * Only a company admin can make someone a company admin, so the last one cannot be replaced.
+   * Others who are leaving as well do not count, whoever goes first.
+   */
   private async assertAdminStays(tx: Db, { companyId, employeeId }: Whose, day: Day) {
     const admins = await this.directory.holdersOf(tx, companyId, 'company_admin', day);
-    if (admins.length === 0 || admins.some((admin) => admin.employeeId !== employeeId)) return;
+    const ids = admins.map((admin) => admin.employeeId);
+    // An account without an employee record has no last day.
+    if (!ids.includes(employeeId) || ids.includes(null)) return;
+    const others = ids.filter((id) => id !== null && id !== employeeId) as string[];
+    const staying = await tx.employee.count({
+      where: { companyId, id: { in: others }, endDate: null },
+    });
+    if (staying > 0) return;
     throw AppError.conflict(
       'last_company_admin',
-      'Nobody else is a company admin after that day. Give someone else the role first',
+      'No other company admin is staying. Give someone else the role first',
     );
   }
 

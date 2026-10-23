@@ -1,5 +1,6 @@
 import { toDate } from '@crewledger/dates';
 import { AssigneeFinder } from '../../src/modules/approvals/assignee-finder';
+import { StepsService } from '../../src/modules/approvals/steps.service';
 import { Clock } from '../../src/platform/clock';
 import { EventRegistry } from '../../src/platform/events';
 import { startApp, type TestApp } from '../app';
@@ -90,6 +91,28 @@ describe('approval escalation', () => {
     ]);
   });
 
+  it('counts the hours in the time zone of the company', async () => {
+    const where = { id: f.companyId };
+    await t.prisma.company.update({ where, data: { timeZone: 'America/Chicago' } });
+    // It is 5:00 there, so all three days count from 9:00. 17:00 is 22:00 UTC.
+    await ask(t, f.petra, f.petra);
+    expect((await boxOf(f.hana, 'waiting')).items).toMatchObject([
+      { steps: [{ dueAt: '2026-10-21T22:00:00.000Z' }] },
+    ]);
+  });
+
+  it('waits while a company is suspended', async () => {
+    await ask(t, f.petra, f.petra);
+    const where = { id: f.companyId };
+    at(DUE);
+    await t.prisma.company.update({ where, data: { status: 'suspended' } });
+    await run();
+    expect(await asked()).toEqual([f.hana.user.id]);
+    await t.prisma.company.update({ where, data: { status: 'active' } });
+    await run();
+    expect(await asked()).toEqual([f.hana.user.id, f.owen.user.id]);
+  });
+
   it('skips a manager who made the request', async () => {
     await ask(t, f.owen, f.petra);
     at(DUE);
@@ -137,6 +160,25 @@ describe('approval escalation', () => {
     expect(await asked()).toEqual(first);
     await run();
     expect(await asked()).toEqual([...first, f.owen.user.id]);
+  });
+
+  it('leaves a step alone that was decided after the job had found it', async () => {
+    await ask(t, f.petra, f.petra);
+    const step = await stepFor(f.hana);
+    at(DUE);
+    const steps = t.app.get(StepsService);
+    const lock = steps.lock.bind(steps);
+    jest.spyOn(steps, 'lock').mockImplementationOnce(async (...args) => {
+      await decide(f.hana, step).expect(204);
+      return lock(...args);
+    });
+    await run();
+    expect(await asked()).toEqual([f.hana.user.id]);
+    expect(await t.prisma.approvalStep.findUniqueOrThrow({ where: { id: step } })).toMatchObject({
+      status: 'approved',
+      assigneeId: f.hana.user.id,
+      escalatedAt: null,
+    });
   });
 
   it('happens either before a decision or not at all', async () => {

@@ -43,6 +43,8 @@ ALTER TABLE "approval_delegations" ADD CONSTRAINT "approval_delegations_company_
 
 
 -- Only assignees could decide before this. The table is new and small, so one pass is fine.
+-- ADR 8 would add the check a release later. It can be here, because "approval_steps" itself
+-- is not released yet, so there is no older code in production that decides without a name.
 UPDATE "approval_steps" SET "decided_by" = "assignee_id" WHERE "decided_at" IS NOT NULL;
 ALTER TABLE "approval_steps" ADD CONSTRAINT "approval_steps_decided_by"
   CHECK (("decided_at" IS NULL) = ("decided_by" IS NULL));

@@ -203,7 +203,8 @@ company without a row gets the tasks in `built-in-templates.ts` in the `lifecycl
 that someone is in the middle of. `checklists.day_zero` is the day that those dates count from. An
 event only says that something about an employee changed. The consumer compares `day_zero` with
 the employee's dates, and when they differ it deletes the checklist and makes a new one if one
-is needed. What was ticked off on the old one is in the audit log only.
+is needed. What was ticked off on the old one is in the audit log only, with the title of the
+task.
 
 ### Documents
 

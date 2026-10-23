@@ -88,7 +88,7 @@ export class ChecklistsService {
     const { companyId } = actor;
     const task = await this.prisma.client.checklistTask.findFirst({
       where: { companyId, id: taskId },
-      select: { id: true, assignee: true, checklistId: true, checklist: true },
+      select: { id: true, title: true, assignee: true, checklistId: true, checklist: true },
     });
     if (!task) throw AppError.notFound('The task');
     const { employeeId, kind } = task.checklist;
@@ -112,7 +112,9 @@ export class ChecklistsService {
       });
       if (count === 0) return;
       const target = { type: 'checklist_task', id: task.id, companyId };
-      const details = { employeeId, checklistId: task.checklistId };
+      // With the title, because the task itself is deleted when the last day changes. It comes from
+      // the template and is the same for everyone, so it says nothing private about a person.
+      const details = { employeeId, checklistId: task.checklistId, kind, title: task.title };
       await this.audit.record(tx, actor, action, target, details);
     });
 

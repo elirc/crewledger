@@ -199,6 +199,29 @@ describe('checklists', () => {
       expect(await t.prisma.checklistTask.count()).toBe(8);
     });
 
+    it('and leave behind what was done, for whoever has to undo it', async () => {
+      const checklist = await leave(f.petra, '2027-03-01');
+      await act(f.sol.client, taskFor(checklist, 'it').id, 'complete').expect(200);
+      await takeBack(f.petra);
+      await t.flushOutbox();
+      expect(await mine(f.petra)).toEqual([]);
+
+      const res = await f.ines.client
+        .get('/api/app/audit')
+        .query({ action: 'checklist_task.completed' })
+        .expect(200);
+      expect(res.body.items).toMatchObject([
+        {
+          actor: { id: f.sol.user.id },
+          details: {
+            employeeId: f.petra.employee.id,
+            kind: 'offboarding',
+            title: 'Close the laptop login and the email address',
+          },
+        },
+      ]);
+    });
+
     it('also when both events are handled at the same time', async () => {
       await setLastDay(f.petra, '2027-03-01');
       await takeBack(f.petra);
@@ -413,7 +436,12 @@ describe('checklists', () => {
       const entry = {
         companyId: f.companyId,
         targetId: task.id,
-        details: { employeeId: f.petra.employee.id, checklistId: checklist.id },
+        details: {
+          employeeId: f.petra.employee.id,
+          checklistId: checklist.id,
+          kind: 'onboarding',
+          title: task.title,
+        },
       };
       expect(await recorded()).toMatchObject([
         { ...entry, action: 'checklist_task.completed', actorId: f.petra.user.id },

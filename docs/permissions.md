@@ -195,7 +195,9 @@ So nobody can say about themself that someone else has done their part, also not
 There is no role for IT. HR ticks those tasks off when IT says that they are done.
 
 An offboarding checklist also needs `employee.read_private`, because it says that someone is
-going to leave. Managers do not have that. For them it is as if the checklist is not there.
+going to leave. Managers do not have that. For them it is as if the checklist is not there. So a
+template for leaving must not have tasks for the manager. Whatever lets a company write its own
+template has to refuse them.
 
 ## Approvals
 

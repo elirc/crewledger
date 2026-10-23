@@ -222,6 +222,19 @@ describe('leaving', () => {
         expect(await notRestored()).toEqual(nothing);
       });
 
+      it('goes on with a counter-offer after something that was meant until the end date', async () => {
+        await raise(4_000_000, '2026-11-01');
+        itIs('2026-10-23');
+        await raise(4_200_000, '2026-11-20', { effectiveTo: '2026-12-01' });
+        await undo().expect(200);
+        expect(await pay()).toEqual([
+          ['2026-11-15', 4_000_000],
+          ['2026-11-20', 4_200_000],
+          ['2026-12-01', 4_000_000],
+        ]);
+        expect(await notRestored()).toEqual({ ...nothing, compensation: ['2027-01-01'] });
+      });
+
       it('keeps the raise when only the reason is new', async () => {
         await raise(3_350_000, '2026-11-01', { reason: 'Agreed again' });
         await undo().expect(200);

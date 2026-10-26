@@ -1,13 +1,17 @@
 import type { Me } from '@crewledger/contracts';
+import type { ComponentType } from 'react';
+import { WaitingCount } from '../approvals/WaitingCount';
 import { can } from './me';
 
-interface NavigationItem {
+export interface NavigationItem {
   to: string;
   label: string;
   /** For the home page. */
   about: string;
   /** What the page needs to be of any use. See docs/permissions.md. */
   permission: string;
+  /** Comes after the label, for a page where something can wait for the reader. */
+  Count?: ComponentType;
   section?: 'Settings';
 }
 
@@ -24,6 +28,14 @@ export const navigation: NavigationItem[] = [
     label: 'Org chart',
     about: 'Who reports to whom today.',
     permission: 'org.read',
+  },
+  {
+    to: '/approvals',
+    label: 'Approvals',
+    about: 'What waits for your answer, and what became of your own requests.',
+    // Everyone who works here. Who decides does not come from a role, so nobody can tell before.
+    permission: 'company.read',
+    Count: WaitingCount,
   },
   {
     to: '/settings/company',

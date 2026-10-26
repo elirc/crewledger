@@ -55,14 +55,18 @@ export const comeBack = () => window.dispatchEvent(new Event('visibilitychange')
 /** Someone comes back from another window. This one was visible all the time. */
 export const changeWindow = () => window.dispatchEvent(new Event('focus'));
 
-const whoAsks = 'GET /api/app/me';
+/** What the frame around every page asks for: who is signed in, and what waits for them. */
+const everyPage: Record<string, unknown> = {
+  'GET /api/app/me': meAs('employee'),
+  'GET /api/app/approvals': { items: [], nextCursor: null },
+};
 
 /**
  * Answers fetch from a table such as { 'GET /api/app/me': {...} }. A function receives
  * the call and returns a status and a body. Anything not listed fails the test loudly.
  *
- * Every page asks who is signed in. A table that does not say gets an employee, and that call
- * is left out of the list, so tests that count calls only see their own.
+ * A table that does not say who is signed in gets an employee, and nothing waits for them.
+ * Those calls are left out of the list, so tests that count calls only see their own.
  */
 export function mockApi(table: Record<string, unknown | ((call: Call) => Reply)>): Call[] {
   const calls: Call[] = [];
@@ -76,8 +80,8 @@ export function mockApi(table: Record<string, unknown | ((call: Call) => Reply)>
       headers: (init.headers ?? {}) as Record<string, string>,
     };
     const route = `${call.method} ${call.path}`;
-    if (route in table || route !== whoAsks) calls.push(call);
-    const entry = table[route] ?? (route === whoAsks ? meAs('employee') : undefined);
+    if (route in table || !(route in everyPage)) calls.push(call);
+    const entry = table[route] ?? everyPage[route];
     if (entry === undefined) throw new Error(`No mock for ${route}`);
     const reply: Reply =
       typeof entry === 'function'

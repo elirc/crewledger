@@ -3,6 +3,9 @@ import { Layout } from './shared/Layout';
 import { Allowed } from './shared/Allowed';
 import { NotFound, RouteError } from './shared/errors';
 import { SignedIn } from './shared/me';
+import { ApprovalsLayout } from './approvals/ApprovalsLayout';
+import { BoxPage } from './approvals/BoxPage';
+import { StandInsPage } from './approvals/StandInsPage';
 import { HomePage } from './home/HomePage';
 import { SignInPage } from './identity/SignInPage';
 import { OrgChartPage } from './org/OrgChartPage';
@@ -31,6 +34,21 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'org', element: <OrgChartPage /> },
+      {
+        path: 'approvals',
+        element: (
+          <Allowed page="/approvals">
+            <ApprovalsLayout />
+          </Allowed>
+        ),
+        children: [
+          // With a key, or the next tab starts with the list and the dialog of the last one.
+          { index: true, element: <BoxPage key="waiting" box="waiting" /> },
+          { path: 'sent', element: <BoxPage key="sent" box="sent" /> },
+          { path: 'done', element: <BoxPage key="done" box="done" /> },
+          { path: 'stand-ins', element: <StandInsPage /> },
+        ],
+      },
       { path: 'people', element: <DirectoryPage /> },
       {
         path: 'people/new',

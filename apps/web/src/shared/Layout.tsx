@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-rou
 import { AccountMenu } from './AccountMenu';
 import { useDisclosure } from './disclosure';
 import { useMe } from './me';
-import { navigationFor } from './navigation';
+import { navigationFor, type NavigationItem } from './navigation';
 
 export function Layout() {
   const me = useMe();
@@ -11,10 +11,11 @@ export function Layout() {
   const main = useFocusOnNewPage();
   const pages = navigationFor(me);
   const settings = pages.filter((page) => page.section === 'Settings');
-  const link = ({ to, label }: { to: string; label: string }) => (
+  const link = ({ to, label, Count }: Pick<NavigationItem, 'to' | 'label' | 'Count'>) => (
     <li key={to}>
       <NavLink to={to} end={to === '/'}>
         {label}
+        {Count && <Count />}
       </NavLink>
     </li>
   );

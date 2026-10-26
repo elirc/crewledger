@@ -44,12 +44,22 @@ export function multiply(a: Money, quantity: number): Money {
   return money(a.amountMinor * quantity, a.currency);
 }
 
+/**
+ * A fraction of minor units as a whole number. Exactly half goes away from zero, so a refund
+ * mirrors the charge. Multiply everything first: this is the one place where anything is lost.
+ */
+export function divideRounded(numerator: bigint, denominator: bigint): number {
+  if (denominator <= 0n) throw new RangeError('the denominator must be above zero');
+  const half = numerator < 0n ? -denominator : denominator;
+  const result = Number((2n * numerator + half) / (2n * denominator));
+  if (!Number.isSafeInteger(result)) throw new RangeError('the result is too large to be exact');
+  return result;
+}
+
 /** A share of an amount, in basis points, rounded half away from zero. */
 export function applyBps(a: Money, bps: number): Money {
   assertInteger(bps, 'bps');
-  const scaled = BigInt(a.amountMinor) * BigInt(bps);
-  const half = scaled < 0n ? -BPS / 2n : BPS / 2n;
-  return money(Number((scaled + half) / BPS), a.currency);
+  return money(divideRounded(BigInt(a.amountMinor) * BigInt(bps), BPS), a.currency);
 }
 
 /**

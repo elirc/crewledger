@@ -25,6 +25,8 @@ model Company {
   positions        Position[]
   employees        Employee[]
   approvalPolicies ApprovalPolicy[]
+  leaveTypes       LeaveType[]
+  leaveAccrualRuns LeaveAccrualRun[]
   glAccounts       GlAccount[]
   glEntries        GlJournalEntry[]
 

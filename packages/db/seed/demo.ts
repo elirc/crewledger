@@ -1,6 +1,7 @@
 import { toDate } from '@crewledger/dates';
 import { hashPassword, type AssignedRole, type PrismaClient } from '../src';
 import { seedHolidayCalendars } from './holidays';
+import { seedLeave } from './leave';
 
 /** Every demo account uses this. It is a local placeholder, not a secret. */
 export const DEMO_PASSWORD = 'crewledger-demo';
@@ -186,6 +187,7 @@ export async function seedDemo(prisma: PrismaClient) {
   await prisma.hrPartnerDepartment.create({
     data: { companyId, userId: partner.id, departmentId: departmentIds.get('OPS')! },
   });
+  await seedLeave(prisma, companyId, partner.id);
   await prisma.ssoConnection.create({
     data: { companyId, issuer: 'https://login.fernhill.example', emailDomain: 'fernhill.example' },
   });

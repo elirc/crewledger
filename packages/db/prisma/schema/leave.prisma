@@ -1,0 +1,116 @@
+/// The types that every company starts with.
+enum LeaveTypeCode {
+  annual
+  sick
+  unpaid
+
+  @@map("leave_type_code")
+}
+
+enum LeaveEntryKind {
+  /// A whole year at once.
+  grant
+  /// One month of a year.
+  accrual
+  /// Time that a request asks for, until someone decides.
+  hold
+  use
+  /// Gives back a hold or a use.
+  release
+  /// What the policy lets someone keep when a year ends.
+  carry_over
+  /// Everything that was left when a year ended. What they keep comes back as `carry_over`.
+  expiry
+  /// Entered by HR, with a reason.
+  adjustment
+
+  @@map("leave_entry_kind")
+}
+
+model LeaveType {
+  id        String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId String         @map("company_id") @db.Uuid
+  /// Null for a type that the company made itself.
+  code      LeaveTypeCode?
+  name      String
+  /// Cannot be changed. It would change the pay of periods that are calculated again.
+  paid      Boolean
+
+  company  Company        @relation(fields: [companyId], references: [id])
+  policy   LeavePolicy?
+  accounts LeaveAccount[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, code])
+  @@unique([companyId, name])
+  @@map("leave_types")
+}
+
+/// How much of a type people get. Written together with the type, so every type has one.
+model LeavePolicy {
+  typeId                String   @id @map("type_id") @db.Uuid
+  companyId             String   @map("company_id") @db.Uuid
+  /// For 40 hours a week. People with other hours get their share.
+  minutesPerYear        Int      @map("minutes_per_year")
+  /// A twelfth after every month. Otherwise the whole year at its start.
+  accruesMonthly        Boolean  @map("accrues_monthly")
+  /// The most that someone keeps when a year ends. Null keeps everything.
+  carryOverLimitMinutes Int?     @map("carry_over_limit_minutes")
+  allowsNegative        Boolean  @map("allows_negative")
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  type LeaveType @relation(fields: [companyId, typeId], references: [companyId, id])
+
+  @@unique([companyId, typeId])
+  @@map("leave_policies")
+}
+
+/// One type of leave of one person. Opened when it is first needed.
+model LeaveAccount {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  typeId     String   @map("type_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee     @relation(fields: [companyId, employeeId], references: [companyId, id])
+  type     LeaveType    @relation(fields: [companyId, typeId], references: [companyId, id])
+  entries  LeaveEntry[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, employeeId, typeId])
+  @@map("leave_accounts")
+}
+
+/// Append-only. The balance of an account is the sum of its minutes.
+model LeaveEntry {
+  id        String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId String         @map("company_id") @db.Uuid
+  accountId String         @map("account_id") @db.Uuid
+  kind      LeaveEntryKind
+  minutes   Int
+  /// The first day of the month that was earned, or of the year that begins. Only for entries
+  /// that the system makes on its own, and the reason it cannot make them twice.
+  month     DateTime?      @db.Date
+  reason    String?
+  createdBy String?        @map("created_by") @db.Uuid
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  account LeaveAccount @relation(fields: [companyId, accountId], references: [companyId, id])
+  author  User?        @relation(fields: [companyId, createdBy], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([accountId, kind, month])
+  @@map("leave_ledger")
+}
+
+/// The months a company has had. A month without a row is still to be done.
+model LeaveAccrualRun {
+  companyId  String   @map("company_id") @db.Uuid
+  month      DateTime @db.Date
+  finishedAt DateTime @map("finished_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@id([companyId, month])
+  @@map("leave_accrual_runs")
+}

@@ -31,6 +31,7 @@ model User {
   approvalsEscalated  ApprovalStep[]        @relation("previousAssignee")
   delegationsGiven    ApprovalDelegation[]  @relation("delegator")
   delegationsReceived ApprovalDelegation[]  @relation("delegate")
+  leaveEntries        LeaveEntry[]
 
   @@unique([companyId, id])
   @@unique([companyId, employeeId])

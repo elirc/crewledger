@@ -1,4 +1,4 @@
-import { add, allocate, applyBps, format, money, multiply, subtract, sum } from '.';
+import { add, allocate, applyBps, divideRounded, format, money, multiply, subtract, sum } from '.';
 
 describe('money', () => {
   it('refuses fractions of a minor unit', () => {
@@ -23,6 +23,30 @@ describe('money', () => {
     [0, 825, 0],
   ])('takes %i at %i bps as %i', (amount, bps, expected) => {
     expect(applyBps(money(amount), bps)).toEqual(money(expected));
+  });
+});
+
+describe('divideRounded', () => {
+  it.each([
+    [7n, 2n, 4],
+    [-7n, 2n, -4],
+    [10n, 3n, 3],
+    [11n, 3n, 4],
+    [-1n, 3n, 0],
+    [0n, 3n, 0],
+  ])('rounds %s / %s to %s', (numerator, denominator, expected) => {
+    expect(divideRounded(numerator, denominator)).toBe(expected);
+  });
+
+  it('is exact where floating point is not', () => {
+    // Just below a half. As a number, the numerator is already rounded up to the half.
+    expect(divideRounded(9_007_199_254_740_995n, 18_014_398_509_481_992n)).toBe(0);
+    expect(divideRounded(9_007_199_254_740_996n, 18_014_398_509_481_992n)).toBe(1);
+  });
+
+  it('refuses what it cannot answer exactly', () => {
+    expect(() => divideRounded(1n, 0n)).toThrow(RangeError);
+    expect(() => divideRounded(2n ** 60n, 1n)).toThrow(RangeError);
   });
 });
 

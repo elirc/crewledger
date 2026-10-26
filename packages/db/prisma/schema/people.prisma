@@ -34,13 +34,14 @@ model Employee {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company      Company              @relation(fields: [companyId], references: [id])
-  user         User?
-  jobs         JobAssignment[]
-  managers     ManagerAssignment[]  @relation("employee")
-  reports      ManagerAssignment[]  @relation("manager")
-  compensation CompensationRecord[]
-  approvals    ApprovalRequest[]
+  company       Company              @relation(fields: [companyId], references: [id])
+  user          User?
+  jobs          JobAssignment[]
+  managers      ManagerAssignment[]  @relation("employee")
+  reports       ManagerAssignment[]  @relation("manager")
+  compensation  CompensationRecord[]
+  approvals     ApprovalRequest[]
+  leaveAccounts LeaveAccount[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])

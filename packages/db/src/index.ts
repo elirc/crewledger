@@ -2,6 +2,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type Prisma } from './generated/client';
 
 export * from './generated/client';
+export * from './leave-types';
 export * from './password';
 
 /** What a service needs to run queries, whether or not it is inside a transaction. */

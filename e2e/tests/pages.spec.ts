@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { accounts, signIn } from './accounts';
+import { accounts, signedInAs, signIn } from './accounts';
+import { askForLeave, mondayIn } from './leave';
 
 interface View {
   name: string;
@@ -39,6 +40,7 @@ const views: Record<string, View[]> = {
         await press('Show 2 reports of Hana Brook')(page);
       },
     },
+    { name: 'approvals-nothing', path: '/approvals', heading: 'Nothing waits for you' },
     { name: 'no-access', path: '/settings/users', heading: 'You do not have access to this page' },
     { name: 'not-found', path: '/nowhere', heading: 'We could not find that page' },
   ],
@@ -195,6 +197,50 @@ for (const width of [1280, 360]) {
       await page.getByRole('dialog').getByRole('button', { name: 'End employment' }).click();
       await expect(page.getByRole('link', { name: 'Petra Vance' })).toBeVisible();
       await look(page, 'profile-end-refused', width, false);
+    });
+
+    test('approvals fit, also with the dialogs open', async ({ browser, page }) => {
+      test.slow();
+      const petra = await signedInAs(browser, accounts.employee);
+      await petra.setViewportSize({ width, height: 800 });
+      const summary = await askForLeave(petra, mondayIn(5));
+
+      await page.goto('/approvals');
+      await signIn(page, accounts.manager);
+      await expect(page.getByRole('link', { name: summary })).toBeVisible();
+      await look(page, 'approvals-waiting', width);
+      await press(`Approve: ${summary}`)(page);
+      await look(page, 'approvals-approve', width, false);
+      await page.keyboard.press('Escape');
+      await press(`Reject: ${summary}`)(page);
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Reject' }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await look(page, 'approvals-reject-refused', width, false);
+      await dialog.getByLabel('Why you reject it').fill('Two others are away');
+      await dialog.getByRole('button', { name: 'Reject' }).click();
+      await expect(dialog).toHaveCount(0);
+
+      await page.getByRole('link', { name: 'Done', exact: true }).click();
+      await expect(page.getByRole('link', { name: summary }).first()).toBeVisible();
+      await look(page, 'approvals-done', width);
+      await petra.goto('/approvals/sent');
+      await expect(petra.getByRole('link', { name: summary }).first()).toBeVisible();
+      await look(petra, 'approvals-sent', width);
+
+      await page.getByRole('link', { name: 'Stand-ins' }).click();
+      await press('Add a stand-in')(page);
+      await dialog.getByRole('searchbox').fill('osei');
+      await dialog.getByRole('radio', { name: 'Dele Osei, Delivery lead' }).check();
+      await look(page, 'stand-ins-add', width, false);
+      await dialog.getByLabel('Last day').fill('2099-12-31');
+      await dialog.getByRole('button', { name: 'Add' }).click();
+      const end = page.getByRole('button', { name: 'End it for Dele Osei' });
+      await expect(end).toBeVisible();
+      await look(page, 'stand-ins', width);
+      await end.click();
+      await dialog.getByRole('button', { name: 'End it' }).click();
+      await expect(end).toHaveCount(0);
     });
   });
 }

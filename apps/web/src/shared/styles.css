@@ -258,6 +258,20 @@ main:focus {
   font-weight: 600;
 }
 
+/* How much waits behind a link. */
+.count {
+  display: inline-block;
+  min-width: 1.5rem;
+  margin-inline-start: 0.25rem;
+  padding: 0 0.4rem;
+  border-radius: 1rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: center;
+}
+
 .site-page {
   flex: 1;
   min-width: 0;
@@ -883,6 +897,42 @@ html:has(dialog[open]) {
     width: 7rem;
     color: var(--muted);
   }
+}
+
+.cell-note {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* The order matters, and with one or two of them it is plain without numbers. */
+.steps {
+  list-style: none;
+  margin: 0 0 var(--space);
+  padding: 0;
+}
+
+.steps li + li {
+  margin-top: 0.5rem;
+}
+
+.steps blockquote {
+  margin: 0.25rem 0 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid var(--line);
+  color: var(--muted);
+  white-space: pre-line;
+}
+
+.table .steps {
+  margin: 0;
 }
 
 .pager {

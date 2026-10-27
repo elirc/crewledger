@@ -11,6 +11,10 @@ export function formatDay(value: string): string {
   return day.format(new Date(`${value}T00:00:00Z`));
 }
 
+/** A line of text from the API, with the days in it written the way the page writes them. */
+export const withDaysWritten = (text: string): string =>
+  text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, formatDay);
+
 /** `2026-10-05T15:15:00Z` as `5 Oct 2026, 10:15`, by the clock of the company. */
 export function formatMoment(value: string, timeZone: string): string {
   return new Intl.DateTimeFormat('en-GB', {

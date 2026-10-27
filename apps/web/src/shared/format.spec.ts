@@ -1,4 +1,4 @@
-import { dayAfter, formatDay, formatMoment, isWholeDay, lastDay } from './dates';
+import { dayAfter, formatDay, formatMoment, isWholeDay, lastDay, withDaysWritten } from './dates';
 import { formatHours, hoursToType, parseHours } from './hours';
 import { formatMoney, parseMoney } from './money';
 
@@ -7,6 +7,13 @@ describe('days', () => {
     expect(formatDay('2026-10-05')).toBe('5 Oct 2026');
     expect(formatDay('2028-02-29')).toBe('29 Feb 2028');
     expect(formatDay('2027-01-01')).toBe('1 Jan 2027');
+  });
+
+  it('are written like that inside a text of the API too', () => {
+    expect(withDaysWritten('Time off, 2026-10-19 to 2026-10-23')).toBe(
+      'Time off, 19 Oct 2026 to 23 Oct 2026',
+    );
+    expect(withDaysWritten('Order 12026-10-190')).toBe('Order 12026-10-190');
   });
 
   it('end the day before the first one that something is over', () => {
@@ -25,7 +32,7 @@ describe('moments', () => {
   it('are told by the clock of the company, which can still be on the day before', () => {
     expect(formatMoment('2026-10-05T15:15:00.000Z', 'America/Chicago')).toBe('5 Oct 2026, 10:15');
     expect(formatMoment('2026-10-05T03:00:00.000Z', 'America/Chicago')).toBe('4 Oct 2026, 22:00');
-    // An hour later than in summer, seen from UTC.
+    // The clocks went back the day before.
     expect(formatMoment('2026-11-02T15:15:00.000Z', 'America/Chicago')).toBe('2 Nov 2026, 09:15');
   });
 });

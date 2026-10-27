@@ -1,16 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { accounts, signIn } from './accounts';
+import { asShown } from './leave';
 
 /** Far enough ahead that nobody who starts then shows up in the lists and pictures of today. */
 const dayFromNow = (days: number) =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-const asShown = (day: string) =>
-  new Date(day).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
 
 test('someone is hired, gets another job, and stays after all', async ({ page }) => {
   // An address can never be used again, so every run on the same database needs another one.

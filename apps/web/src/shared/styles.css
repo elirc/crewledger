@@ -908,8 +908,11 @@ html:has(dialog[open]) {
 
 .button-row {
   display: flex;
-  flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.table time {
+  white-space: nowrap;
 }
 
 /* The order matters, and with one or two of them it is plain without numbers. */

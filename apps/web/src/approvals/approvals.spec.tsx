@@ -19,12 +19,12 @@ const waiting = {
   decidedBy: null as typeof me | null,
   comment: null as string | null | undefined,
 };
-const summary = 'Time off for Luis Amado, 2026-10-19 to 2026-10-23';
+const summary = 'Time off for Luis Amado, 19 Oct 2026 to 23 Oct 2026';
 const request = {
   id: 'request-1',
   subjectType: 'leave_request',
   subjectId: 'leave-1',
-  summary,
+  summary: 'Time off for Luis Amado, 2026-10-19 to 2026-10-23',
   link: '/leave/requests/leave-1',
   status: 'waiting',
   requestedBy: luis,

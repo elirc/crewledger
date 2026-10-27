@@ -10,6 +10,15 @@ export function mondayIn(weeks: number): string {
   return asDay(now + (weeks * 7 - sinceMonday) * DAY);
 }
 
+/** `2026-10-05` as `5 Oct 2026`. */
+export const asShown = (day: string) =>
+  new Date(day).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
 export const daysAfter = (day: string, days: number) => asDay(Date.parse(day) + days * DAY);
 
 /**
@@ -23,5 +32,5 @@ export async function askForLeave(page: Page, from: string): Promise<string> {
     data: { typeId: annual.id, from, to: daysAfter(from, 2), note: 'Moving house' },
   });
   expect(answer.ok(), await answer.text()).toBe(true);
-  return `Time off for Petra Vance, ${from} to ${daysAfter(from, 1)}`;
+  return `Time off for Petra Vance, ${asShown(from)} to ${asShown(daysAfter(from, 1))}`;
 }

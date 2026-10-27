@@ -2,6 +2,7 @@ import type {
   ApprovalDelegationDetails,
   ApprovalSubjectType,
   CreateApprovalDelegation,
+  Me,
 } from '@crewledger/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -18,10 +19,12 @@ import { delegationsQuery } from './queries';
 
 type Delegation = ApprovalDelegationDetails;
 
-/** Nobody can stand in for the second pair of eyes on a payroll run. */
-const kinds = (Object.keys(subjectLabels) as ApprovalSubjectType[]).filter(
-  (kind) => kind !== 'payroll_run',
-);
+/** What can wait for someone with these roles. A payroll run only ever waits for payroll. */
+const kindsFor = (roles: Me['roles']) =>
+  (Object.keys(subjectLabels) as ApprovalSubjectType[]).filter(
+    (kind) => kind !== 'payroll_run' || isPayroll(roles),
+  );
+const isPayroll = (roles: Me['roles']) => roles.includes('payroll_admin');
 
 const days: Column<Delegation>[] = [
   { header: 'First day', render: ({ from }) => formatDay(from) },
@@ -53,8 +56,10 @@ export function StandInsPage() {
           <Button onClick={() => setOpen('add')}>Add a stand-in</Button>
         </div>
         <p>
-          While you are away, a colleague can decide on what waits for you. You can still decide
-          yourself. Payroll always needs you.
+          While you are away, a colleague can decide on what waits for you, but not on their own
+          requests. You can still decide yourself.
+          {isPayroll(me.roles) &&
+            ' For a payroll run it has to be another payroll admin, and not the one who started it.'}
         </p>
         {given.length === 0 ? (
           <p className="muted">Nobody at the moment.</p>
@@ -106,6 +111,7 @@ function AddDialog({ onClose }: { onClose: () => void }) {
   const me = useMe();
   const queryClient = useQueryClient();
   const today = me.today ?? '';
+  const kinds = kindsFor(me.roles);
   const [from, setFrom] = useState(today);
   return (
     <FormDialog
@@ -113,7 +119,7 @@ function AddDialog({ onClose }: { onClose: () => void }) {
       action="Add"
       onClose={onClose}
       save={async (form) => {
-        const body = delegationFrom(form);
+        const body = delegationFrom(form, kinds);
         await api('/api/app/approval-delegations', { method: 'POST', body });
         await queryClient.invalidateQueries({ queryKey: delegationsQuery.queryKey });
       }}
@@ -147,7 +153,7 @@ function AddDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function delegationFrom(form: FormData): CreateApprovalDelegation {
+function delegationFrom(form: FormData, kinds: ApprovalSubjectType[]): CreateApprovalDelegation {
   const employeeId = textOf(form, 'employeeId');
   const from = textOf(form, 'from');
   const last = textOf(form, 'to');

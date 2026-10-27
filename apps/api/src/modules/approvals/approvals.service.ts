@@ -10,14 +10,14 @@ import type {
 import type { ApprovalRequest, Db, Prisma } from '@crewledger/db';
 import type { UserActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
-import { DirectoryService } from '../../platform/directory.service';
+import { DirectoryService, type Colleague } from '../../platform/directory.service';
 import { Outbox } from '../../platform/events';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { ApprovalPoliciesService } from './approval-policies.service';
 import { approversOf } from './assignee-finder';
 import { DelegationsService } from './delegations.service';
-import { isOwn } from './own-request';
+import { isOwn, notOwnedBy } from './own-request';
 import { StepsService } from './steps.service';
 import { closedTo } from './subjects';
 
@@ -115,7 +115,8 @@ export class ApprovalsService {
       if (!step) throw AppError.notFound('The approval step');
       const { request, assignee } = step;
       if (!assignee || !(await this.mayDecide(tx, actor, stepId))) throw AppError.forbidden();
-      if (isOwn(request, assignee)) {
+      // Whoever stands in for the assignee may be the one who asked.
+      if (isOwn(request, assignee) || isOwn(request, colleagueOf(actor))) {
         throw new AppError(403, 'own_request', 'Someone else has to decide on your own request');
       }
       if (step.status !== 'waiting') {
@@ -308,8 +309,9 @@ export class ApprovalsService {
   }
 
   /**
-   * Leaves out requests where they approved a step already, which can happen when several
-   * people chose the same delegate. Their part in those is over, and so is what they may see.
+   * Leaves out their own requests, which can wait for someone they stand in for. Also the ones
+   * where they approved a step already, which can happen when several people chose the same
+   * delegate. Their part in those is over, and so is what they may see.
    */
   private async waitingFor(db: Db, actor: UserActor): Promise<Prisma.ApprovalStepWhereInput> {
     const { userId } = actor;
@@ -320,7 +322,10 @@ export class ApprovalsService {
     return {
       AND: [
         await this.openTo(db, actor),
-        { status: 'waiting', request: { steps: { none: approved } } },
+        {
+          status: 'waiting',
+          request: { AND: [{ steps: { none: approved } }, notOwnedBy(colleagueOf(actor))] },
+        },
       ],
     };
   }
@@ -335,3 +340,8 @@ export class ApprovalsService {
     return this.directory.isUsable(db, companyId, userId, today);
   }
 }
+
+const colleagueOf = ({ userId, employeeId = null }: UserActor): Colleague => ({
+  userId,
+  employeeId,
+});

@@ -7,7 +7,9 @@ import type { AssignedRole } from '@crewledger/db';
 import type { Role } from '@crewledger/permissions';
 
 interface Requirement {
-  /** Someone with this role has to agree, on the day they decide, and nobody can stand in. */
+  /**
+   * Whoever decides needs this role on the day they do, also when they stand in for somebody.
+   */
   kind: Extract<ApprovalStepKind, AssignedRole>;
   message: string;
 }

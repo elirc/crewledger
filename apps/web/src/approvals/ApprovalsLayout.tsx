@@ -8,7 +8,7 @@ export function ApprovalsLayout() {
       <Tabs
         label="Approvals"
         tabs={[
-          { to: '/approvals', label: 'Waiting for you' },
+          { to: '/approvals', label: 'Waiting' },
           { to: '/approvals/sent', label: 'Sent' },
           { to: '/approvals/done', label: 'Done' },
           { to: '/approvals/stand-ins', label: 'Stand-ins' },

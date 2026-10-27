@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { DataTable, Pager, type Column } from '../shared/DataTable';
+import { withDaysWritten } from '../shared/dates';
 import { Moment } from '../shared/Moment';
 import { Badge, Button, EmptyState, ErrorMessage, Loading } from '../shared/ui';
 import { DecisionDialog, type Decision } from './DecisionDialog';
@@ -38,7 +39,7 @@ const subject: Column<Approval> = {
   header: 'Request',
   render: ({ summary, link, onBehalfOf }) => (
     <>
-      <Link to={link}>{summary}</Link>
+      <Link to={link}>{withDaysWritten(summary)}</Link>
       {onBehalfOf && <span className="cell-note">for {onBehalfOf.name}</span>}
     </>
   ),
@@ -80,7 +81,7 @@ export function BoxPage({ box }: { box: ApprovalBox }) {
   const action = (approval: Approval, decision: Decision, label: string) => (
     <Button
       variant={decision === 'approve' ? 'primary' : 'secondary'}
-      aria-label={`${label}: ${approval.summary}`}
+      aria-label={`${label}: ${withDaysWritten(approval.summary)}`}
       onClick={() => setDeciding({ approval, decision })}
     >
       {label}

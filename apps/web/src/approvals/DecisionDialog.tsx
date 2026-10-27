@@ -1,6 +1,7 @@
 import type { Approval, DecideApproval } from '@crewledger/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../shared/api';
+import { withDaysWritten } from '../shared/dates';
 import { TextAreaField, textOf } from '../shared/form';
 import { FormDialog } from '../shared/FormDialog';
 import { Moment } from '../shared/Moment';
@@ -45,7 +46,7 @@ export function DecisionDialog({
       onClose={onClose}
     >
       <p>
-        <strong>{summary}</strong>
+        <strong>{withDaysWritten(summary)}</strong>
         <br />
         From {requestedBy.name}, <Moment at={requestedAt} />
       </p>

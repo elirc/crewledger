@@ -1,7 +1,7 @@
 import type { Approval, ApprovalBox } from '@crewledger/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { DataTable, Pager, type Column } from '../shared/DataTable';
 import { withDaysWritten } from '../shared/dates';
 import { Moment } from '../shared/Moment';
@@ -77,6 +77,9 @@ export function BoxPage({ box }: { box: ApprovalBox }) {
   const approvals = useQuery({ ...boxQuery(box, cursor), placeholderData: keepPreviousData });
   const [deciding, setDeciding] = useState<{ approval: Approval; decision: Decision } | null>(null);
   const text = texts[box];
+  // Someone has decided on the last one of a later page. There can still be others before it.
+  const isPastTheEnd =
+    cursor !== undefined && approvals.data?.items.length === 0 && !approvals.isPlaceholderData;
 
   const action = (approval: Approval, decision: Decision, label: string) => (
     <Button
@@ -104,7 +107,8 @@ export function BoxPage({ box }: { box: ApprovalBox }) {
       {approvals.isError && (
         <ErrorMessage error={approvals.error} retry={() => void approvals.refetch()} />
       )}
-      {approvals.data?.items.length === 0 && (
+      {isPastTheEnd && <Navigate to={{ search: '' }} replace />}
+      {approvals.data?.items.length === 0 && !isPastTheEnd && (
         <EmptyState title={text.empty}>
           <p>{text.hint}</p>
         </EmptyState>

@@ -911,7 +911,8 @@ html:has(dialog[open]) {
   gap: 0.5rem;
 }
 
-.table time {
+/* A cell may break inside a word when it is narrow. A button must not. */
+.button-row .button {
   white-space: nowrap;
 }
 

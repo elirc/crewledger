@@ -142,6 +142,28 @@ describe('what waits for someone', () => {
     expect(screen.getByText('Nothing waits for you')).toBeInTheDocument();
   });
 
+  it('goes back to the first page after the last one on a later page', async () => {
+    let later = [request];
+    const earlier = { ...request, id: 'request-0', stepId: 'step-0' };
+    mockApi({
+      [list]: ({ query }: { query: URLSearchParams }) => ({
+        status: 200,
+        body: query.has('cursor') ? page(...later) : { ...page(earlier), nextCursor: 'step-0' },
+      }),
+      [decide]: () => {
+        later = [];
+        return { status: 204 };
+      },
+    });
+    const { router } = renderRoute('/approvals?cursor=step-0');
+    await userEvent.click(await screen.findByRole('button', { name: `Approve: ${summary}` }));
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await dialogIsGone();
+    expect(router.state.location.search).toBe('');
+    expect(await main().findByRole('link', { name: summary })).toBeInTheDocument();
+    expect(screen.queryByText('Nothing waits for you')).not.toBeInTheDocument();
+  });
+
   it('says for whom it is, until when, and what the others said', async () => {
     const first = {
       ...waiting,
@@ -294,6 +316,18 @@ describe('stand-ins', () => {
       subjectType: 'leave_request',
     });
     expect(screen.getByRole('table', { name: 'Who decides for you' })).toBeInTheDocument();
+  });
+
+  it('can be for payroll when the reader approves payroll runs', async () => {
+    mockApi({
+      'GET /api/app/me': meAs('employee', 'payroll_admin'),
+      [delegations]: { items: [] },
+    });
+    renderRoute('/approvals/stand-ins');
+    expect(await screen.findByText(/it has to be another payroll admin/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Add a stand-in' }));
+    const kind = within(screen.getByLabelText('For'));
+    expect(kind.getByRole('option', { name: 'Payroll' })).toBeInTheDocument();
   });
 
   it('can be ended by the person who chose them', async () => {

@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/money" },
     { "path": "packages/dates" },
+    { "path": "packages/payroll-calc" },
     { "path": "packages/permissions" },
     { "path": "packages/contracts" },
     { "path": "packages/config" },

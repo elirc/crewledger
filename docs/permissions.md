@@ -240,8 +240,9 @@ nobody of that kind is left, the step goes to the nearest manager above the empl
 to a company admin. If there is none either, the request cannot be sent or move on, and
 whoever tries gets an error.
 
-A payroll run is stricter. It always needs a second payroll admin, nobody can stand in for
-them, and they still need the role on the day they decide. For everything else, a step stays
+A payroll run is stricter. It always needs a second payroll admin, who still needs the role on
+the day they decide. Only another payroll admin can stand in for them, and not the one who
+started the run. For everything else, a step stays
 with the person who was asked, even if their role or their team changes before they decide.
 Someone who has left can no longer decide at all.
 

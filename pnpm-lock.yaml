@@ -211,6 +211,15 @@ importers:
 
   packages/money: {}
 
+  packages/payroll-calc:
+    dependencies:
+      '@crewledger/dates':
+        specifier: workspace:*
+        version: link:../dates
+      '@crewledger/money':
+        specifier: workspace:*
+        version: link:../money
+
   packages/permissions: {}
 
   packages/testing:

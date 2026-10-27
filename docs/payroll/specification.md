@@ -1,7 +1,8 @@
 # Payroll specification
 
 **The rules here are invented.** They are called the Common Payroll Scheme and describe no
-real country's tax law. Do not "correct" them to match one.
+real country's tax law. Do not "correct" them to match one. They apply to periods that start
+on or after 1 January 2020.
 
 The examples at the end are also data, in [worked-examples.json](worked-examples.json).
 The tests of `packages/payroll-calc` run every one of them. If you change a rule, change
@@ -50,6 +51,7 @@ For each segment:
 - For salaried people, the hourly rate is `annual salary ÷ 2080`. It is not rounded on the
   way: put it into the formula as a fraction.
 - Salaried people get their salary on paid leave and public holidays, so they have no line for it.
+- Each holiday is a line of its own, at the rate and the weekly minutes of that day.
 - Someone who is not eligible for overtime still has extra minutes on the timesheet. For
   hourly people they count as `HOURS`, at the plain rate. For salaried people they are not paid.
 - Only **approved** time and leave count. Anything approved before the run itself is
@@ -104,6 +106,9 @@ These are not taken from the employee. They appear on the payslip and in payroll
 | --- | --- |
 | `EMPLOYER_PENSION` | `pensionable pay × chosen rate`, matched up to 4% |
 | `EMPLOYER_SOLIDARITY` | `5.25% × gross`, with no ceiling |
+
+They follow what was earned, so they stay the same when there was not enough pay for the
+employee's own line. Gross below zero costs no solidarity.
 
 **Payroll cost** is gross plus employer costs.
 

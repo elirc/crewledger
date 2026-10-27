@@ -4,6 +4,7 @@ import { AuditModule } from './modules/audit';
 import { CompaniesModule } from './modules/companies';
 import { IdentityModule } from './modules/identity';
 import { IntegrationsModule } from './modules/integrations';
+import { LeaveModule } from './modules/leave';
 import { OrgModule } from './modules/org';
 import { PeopleModule } from './modules/people';
 
@@ -15,6 +16,7 @@ import { PeopleModule } from './modules/people';
     CompaniesModule,
     IdentityModule,
     IntegrationsModule,
+    LeaveModule,
     OrgModule,
     PeopleModule,
   ],

@@ -9,6 +9,7 @@ import { Prisma, type CompanyStatus, type Db } from '@crewledger/db';
 import { AccessService } from '../../platform/access.service';
 import type { SystemActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
+import { Outbox } from '../../platform/events';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { AuditService } from '../audit';
@@ -24,6 +25,7 @@ export class PlatformCompaniesService {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly clock: Clock,
+    private readonly outbox: Outbox,
     private readonly companies: CompaniesService,
     private readonly audit: AuditService,
   ) {}
@@ -73,6 +75,7 @@ export class PlatformCompaniesService {
       await tx.userRole.create({ data: { userId: user.id, role: 'company_admin' } });
       const details = { firstAdminId: user.id };
       await this.audit.record(tx, actor, 'company.created', subject(companyId), details);
+      await this.outbox.publish(tx, companyId, 'company.created', { companyId });
       return this.summary(tx, companyId);
     });
   }

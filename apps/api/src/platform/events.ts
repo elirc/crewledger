@@ -10,6 +10,7 @@ import type { Db } from '@crewledger/db';
  * Only add optional fields: an old job may still be waiting when new code starts.
  */
 export interface DomainEvents {
+  'company.created': { companyId: string };
   'employee.hired': { employeeId: string };
   'employee.terminated': { employeeId: string };
   /** The days that changed, which may be in the past. A null end means from then on. */

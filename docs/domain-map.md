@@ -10,7 +10,7 @@ One folder per domain in `apps/api/src/modules`. Owners are listed in [team](tea
 | Employee records | `people` | employees, job_assignments, manager_assignments, compensation_records, compensation_changes, bank_accounts | `PeopleService`, `CompensationService` |
 | Lifecycle | `lifecycle` | checklist_templates, checklists, checklist_tasks, documents | `LifecycleService` |
 | Time | `time` | timesheets, timesheet_entries, overtime_policies | `TimeService` |
-| Time off | `leave` | leave_types, leave_policies, leave_requests, leave_ledger | `LeaveService` |
+| Time off | `leave` | leave_types, leave_policies, leave_accounts, leave_requests, leave_ledger, leave_accrual_runs | `LeaveService` |
 | Approvals | `approvals` | approval_policies, approval_requests, approval_steps, approval_delegations | `ApprovalsService` |
 | Payroll | `payroll` | pay_schedules, pay_periods, payroll_runs, payroll_run_batches, pay_details, payslips, payments, bank_files, arrears | `PayrollService` |
 | Benefits | `benefits` | benefit_plans, enrolment_windows, benefit_enrolments | `BenefitsService` |
@@ -59,6 +59,8 @@ flowchart BT
   people --> approvals
   time --> people
   time --> approvals
+  leave --> companies
+  leave --> audit
   leave --> people
   leave --> approvals
   benefits --> people
@@ -85,6 +87,7 @@ Payloads carry IDs, never copies of records, and **never an amount**.
 
 | Event | Published by | Consumed by |
 | --- | --- | --- |
+| `company.created` | companies | leave |
 | `holidays.changed` | companies | leave, payroll |
 | `employee.hired` | people | lifecycle, leave, notifications |
 | `employee.terminated` | people | lifecycle, leave, benefits, identity |

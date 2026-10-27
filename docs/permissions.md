@@ -40,6 +40,8 @@ A cell says **whose** records the role may act on.
   `employee.read_private` sees the last four characters.
 - `contact_details.update` is for people's own contact details. HR changes them with
   `employee.update`.
+- Everyone can see which types of leave there are and how much a year of each is. Changing them
+  needs `leave_policy.update`. A company admin sets the rules and sees nobody's balance.
 - `pay_details.update` lets employees choose their pension rate. The levy category is set by a
   payroll admin.
 

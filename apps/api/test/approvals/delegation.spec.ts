@@ -184,6 +184,47 @@ describe('approval delegations', () => {
     });
   });
 
+  describe('do not let anyone decide on their own request', () => {
+    /** The assignee chose them, and still has to do it. */
+    const refuses = async (standIn: Person, assignee: Person, subject: Subject) => {
+      await give(assignee, standIn).expect(201);
+      const step = await stepFor(assignee);
+      expect((await boxOf(standIn, 'waiting')).items).toEqual([]);
+      expect(await isWaitingFor(standIn, subject)).toBe(false);
+      const res = await decide(standIn, step).expect(403);
+      expect(res.body.code).toBe('own_request');
+      expect(await isWaitingFor(assignee, subject)).toBe(true);
+      await decide(assignee, step).expect(204);
+    };
+
+    it('when they sent it', async () => {
+      const change = await ask(t, f.hana, f.petra, { subjectType: 'compensation_change' });
+      await refuses(f.hana, f.sol, change);
+    });
+
+    it('when it is about them', async () => {
+      const change = await ask(t, f.hana, f.petra, { subjectType: 'compensation_change' });
+      await refuses(f.petra, f.sol, change);
+    });
+
+    it('when they started the payroll run', async () => {
+      const yusuf = await f.person('Yusuf', f.marta, { roles: ['payroll_admin'] });
+      const run = await ask(t, yusuf, undefined, { subjectType: 'payroll_run' });
+      await refuses(yusuf, f.greta, run);
+    });
+
+    it('and still show them what others sent', async () => {
+      await give(f.hana, f.petra).expect(201);
+      const luis = await f.person('Luis', f.hana);
+      await leave();
+      await ask(t, luis, luis);
+      // About nobody, which must not look like a request about someone unknown.
+      await ask(t, luis, undefined, { subjectType: 'timesheet' });
+      const { items } = await boxOf(f.petra, 'waiting');
+      expect(items.map(({ requestedBy }) => requestedBy)).toEqual([name(luis), name(luis)]);
+    });
+  });
+
   describe('keep two steps with two people', () => {
     it('when the second approver chose the first one', async () => {
       await chain('line_manager', 'managers_manager');

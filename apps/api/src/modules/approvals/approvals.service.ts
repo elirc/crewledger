@@ -341,7 +341,7 @@ export class ApprovalsService {
   }
 }
 
-const colleagueOf = ({ userId, employeeId = null }: UserActor): Colleague => ({
+const colleagueOf = ({ userId, employeeId }: UserActor): Colleague => ({
   userId,
-  employeeId,
+  employeeId: employeeId ?? null,
 });

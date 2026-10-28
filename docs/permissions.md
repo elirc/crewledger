@@ -242,15 +242,17 @@ whoever tries gets an error.
 
 A payroll run is stricter. It always needs a second payroll admin, who still needs the role on
 the day they decide. Only another payroll admin can stand in for them, and not the one who
-started the run. For everything else, a step stays
-with the person who was asked, even if their role or their team changes before they decide.
-Someone who has left can no longer decide at all.
+asked for the approval. So a company with two payroll admins needs a third one while one of
+them is away: a run has no time limit unless the company sets one, and sending it again gives
+it to the same person. For everything else, a step stays with the person who was asked, even if
+their role or their team changes before they decide. Someone who has left can no longer decide
+at all.
 
 Anyone can let a colleague decide in their place, for a range of days and for all requests or
 one kind. The delegate sees what the approver would see, including the amounts in a pay change
-that waits, and only for as long as it does. They cannot pass it on, and it ends when the
-person who gave it leaves. A decision records both people, and so does the audit log when a
-delegation is made or ended.
+that waits, and only for as long as it does. This does not open their own requests to them.
+They cannot pass it on, and it ends when the person who gave it leaves. A decision records both
+people, and so does the audit log when a delegation is made or ended.
 
 A policy can give a step a number of working hours. If nobody has decided by then, the step
 goes to the nearest manager above the assignee, or else to a company admin, once. The new

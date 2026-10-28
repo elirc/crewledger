@@ -1,7 +1,8 @@
-import { notifyManager, useMutation } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Dialog } from './Dialog';
 import { Form } from './form';
+import { pageHasHeard } from './query-client';
 import { Button } from './ui';
 
 /**
@@ -23,8 +24,8 @@ export function FormDialog({
   /** For what is hard to undo. The focus starts on Cancel. */
   danger?: boolean;
   /**
-   * Resolve when the page behind is up to date as well. A button that opened this and is gone
-   * afterwards can then not get the focus back.
+   * Wait in here for everything that has to load again. The dialog closes when the page shows it,
+   * so a button that opened this and is gone afterwards cannot get the focus back.
    */
   save: (values: FormData) => Promise<unknown>;
   onClose: () => void;
@@ -61,10 +62,3 @@ export function FormDialog({
     </Dialog>
   );
 }
-
-/**
- * React Query has the new data before it tells the page, which it does in a timer. If the dialog
- * closes in between, the button that opened it is still there and gets the focus, and then the
- * page takes both away. This waits in the same line of timers, so it is always after the page.
- */
-const pageHasHeard = () => new Promise<void>((resolve) => notifyManager.schedule(resolve));

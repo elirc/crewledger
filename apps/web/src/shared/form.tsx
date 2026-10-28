@@ -101,10 +101,20 @@ export function Field({
 }
 
 /**
- * A text to search for, which is kept in the address. It is the same input all the time, so
- * whoever presses Enter in it stays in it.
+ * A text or a day to search for, which is kept in the address. It is the same input all the
+ * time, so whoever presses Enter in it stays in it.
  */
-export function SearchField({ value, ...rest }: { label: string; name: string; value: string }) {
+export function SearchField({
+  value,
+  type = 'search',
+  ...rest
+}: {
+  label: string;
+  name: string;
+  value: string;
+  type?: 'search' | 'date';
+  error?: string;
+}) {
   const [text, setText] = useState(value);
   const [applied, setApplied] = useState(value);
   // The address has changed, for example after going back.
@@ -115,7 +125,7 @@ export function SearchField({ value, ...rest }: { label: string; name: string; v
   return (
     <Field
       {...rest}
-      type="search"
+      type={type}
       maxLength={100}
       value={text}
       onChange={(event) => setText(event.target.value)}

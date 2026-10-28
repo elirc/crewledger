@@ -28,6 +28,38 @@ export function formatMoment(value: string, timeZone: string): string {
 }
 
 /**
+ * When a day begins by the clock of the company, for a list of moments that is asked for by day.
+ * Looks twice, because the clocks can have changed since midnight in UTC.
+ */
+export function startOfDay(day: string, timeZone: string): string {
+  const midnight = Date.parse(`${day}T00:00:00Z`);
+  const guess = midnight - aheadOfUtc(midnight, timeZone);
+  return new Date(midnight - aheadOfUtc(guess, timeZone)).toISOString();
+}
+
+/** In milliseconds, and below zero in America. */
+function aheadOfUtc(moment: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    hourCycle: 'h23',
+    timeZone,
+  }).formatToParts(moment);
+  const read = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+  const shown = Date.UTC(
+    read('year'),
+    read('month') - 1,
+    read('day'),
+    read('hour'),
+    read('minute'),
+  );
+  return shown - moment;
+}
+
+/**
  * The API works with the first day that something is over. People expect the last day that it
  * still is, so convert with these two and nowhere else. See ADR 3.
  */

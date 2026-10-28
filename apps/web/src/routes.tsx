@@ -8,6 +8,8 @@ import { BoxPage } from './approvals/BoxPage';
 import { StandInsPage } from './approvals/StandInsPage';
 import { HomePage } from './home/HomePage';
 import { SignInPage } from './identity/SignInPage';
+import { ChecklistsLayout, ChecklistsPage } from './lifecycle/ChecklistsPage';
+import { DocumentsPage } from './lifecycle/DocumentsPage';
 import { OrgChartPage } from './org/OrgChartPage';
 import { DirectoryPage } from './people/DirectoryPage';
 import { HirePage } from './people/HirePage';
@@ -66,6 +68,19 @@ export const routes: RouteObject[] = [
           { path: 'job', element: <JobPage /> },
           { path: 'manager', element: <ManagerPage /> },
           { path: 'pay', element: <PayPage /> },
+          { path: 'documents', element: <DocumentsPage /> },
+        ],
+      },
+      {
+        path: 'checklists',
+        element: (
+          <Allowed page="/checklists">
+            <ChecklistsLayout />
+          </Allowed>
+        ),
+        children: [
+          { index: true, element: <ChecklistsPage key="mine" box="mine" /> },
+          { path: 'people', element: <ChecklistsPage key="people" box="people" /> },
         ],
       },
       {

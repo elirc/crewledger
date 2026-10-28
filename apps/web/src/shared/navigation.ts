@@ -38,6 +38,12 @@ export const navigation: NavigationItem[] = [
     Count: WaitingCount,
   },
   {
+    to: '/checklists',
+    label: 'Checklists',
+    about: 'What there is to do around a first or a last day.',
+    permission: 'checklist.read',
+  },
+  {
     to: '/settings/company',
     label: 'Company',
     about: 'Its name, time zone and public holidays.',

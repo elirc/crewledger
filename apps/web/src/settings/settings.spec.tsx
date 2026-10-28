@@ -40,7 +40,7 @@ describe('the settings', () => {
         .getAllByRole('link')
         .map((link) => link.textContent);
       view.unmount();
-      return names.slice(4);
+      return names.slice(5);
     };
     expect(await links('employee', 'company_admin')).toEqual(['Company', 'Users', 'Departments']);
     expect(await links('employee', 'hr_partner')).toEqual(['Departments']);

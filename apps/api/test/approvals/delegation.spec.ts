@@ -94,6 +94,23 @@ describe('approval delegations', () => {
       }
     });
 
+    it('let another payroll admin decide on a payroll run', async () => {
+      const yusuf = await f.person('Yusuf', f.marta, { roles: ['payroll_admin'] });
+      await ask(t, yusuf, undefined, { subjectType: 'payroll_run' });
+      const step = await stepFor(f.greta);
+      const zoe = await f.person('Zoe', f.marta, { roles: ['payroll_admin'] });
+      await give(f.greta, zoe).expect(201);
+      expect((await boxOf(zoe, 'waiting')).items).toMatchObject([
+        { stepId: step, onBehalfOf: name(f.greta) },
+      ]);
+      await decide(zoe, step).expect(204);
+      expect(await t.prisma.approvalStep.findUniqueOrThrow({ where: { id: step } })).toMatchObject({
+        status: 'approved',
+        assigneeId: f.greta.user.id,
+        decidedBy: zoe.user.id,
+      });
+    });
+
     it('leave the assignee free to decide', async () => {
       await give(f.hana, dele).expect(201);
       const step = await leave();
@@ -177,10 +194,6 @@ describe('approval delegations', () => {
       await give(f.greta, dele).expect(201);
       expect((await boxOf(dele, 'waiting')).items).toEqual([]);
       await decide(dele, step).expect(403);
-
-      const zoe = await f.person('Zoe', f.marta, { roles: ['payroll_admin'] });
-      await give(f.greta, zoe).expect(201);
-      await decide(zoe, step).expect(204);
     });
   });
 
@@ -207,7 +220,7 @@ describe('approval delegations', () => {
       await refuses(f.petra, f.sol, change);
     });
 
-    it('when they started the payroll run', async () => {
+    it('when they sent the payroll run', async () => {
       const yusuf = await f.person('Yusuf', f.marta, { roles: ['payroll_admin'] });
       const run = await ask(t, yusuf, undefined, { subjectType: 'payroll_run' });
       await refuses(yusuf, f.greta, run);

@@ -30,7 +30,8 @@ const SUBJECTS: Record<ApprovalSubjectType, SubjectRules> = {
   leave_request: { defaultSteps: [{ kind: 'line_manager', escalateAfterHours: THREE_DAYS }] },
   payroll_run: {
     defaultSteps: [{ kind: 'payroll_admin' }],
-    // The requester is never asked, so this is always a second one. See ADR 5.
+    // The requester is never asked and cannot stand in for whoever is, so this is always a
+    // second one. See ADR 5.
     required: {
       kind: 'payroll_admin',
       message: 'A payroll run needs the approval of a second payroll admin',

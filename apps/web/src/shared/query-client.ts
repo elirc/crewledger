@@ -1,5 +1,11 @@
 import type { Me } from '@crewledger/contracts';
-import { MutationCache, QueryCache, QueryClient, type Query } from '@tanstack/react-query';
+import {
+  MutationCache,
+  notifyManager,
+  QueryCache,
+  QueryClient,
+  type Query,
+} from '@tanstack/react-query';
 import { ApiError, isSignedOut } from './api';
 import { meQuery } from './me';
 
@@ -49,3 +55,11 @@ export function createQueryClient() {
   });
   return client;
 }
+
+/**
+ * React Query has new data before it tells the page, which it does in a timer. Whatever has to
+ * come after the page shows the data can wait for this, after the request itself. If a dialog
+ * closed in between, the button that opened it would still be there and get the focus, and then
+ * the page would take both away. This waits in the same line of timers, so the page is first.
+ */
+export const pageHasHeard = () => new Promise<void>((resolve) => notifyManager.schedule(resolve));

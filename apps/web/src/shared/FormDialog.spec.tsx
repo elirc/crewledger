@@ -1,4 +1,4 @@
-import { onlineManager } from '@tanstack/react-query';
+import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderRoute } from '../../test/render';
@@ -23,6 +23,34 @@ describe('a dialog with a form', () => {
     expect(save).toHaveBeenCalledTimes(1);
     finish();
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('closes when the page behind shows the change, and not before', async () => {
+    let state = 'works here';
+    const behind: (string | null)[] = [];
+    function Page() {
+      const queryClient = useQueryClient();
+      const queryKey = ['state'];
+      const { data } = useQuery({ queryKey, queryFn: async () => state });
+      return (
+        <>
+          <p data-testid="behind">{data}</p>
+          <FormDialog
+            title="Leave"
+            action="Leave"
+            save={async () => {
+              state = 'has left';
+              await queryClient.invalidateQueries({ queryKey });
+            }}
+            onClose={() => behind.push(screen.getByTestId('behind').textContent)}
+          />
+        </>
+      );
+    }
+    renderRoute('/', [{ path: '/', element: <Page /> }]);
+    await screen.findByText('works here');
+    await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(behind).toEqual(['has left']));
   });
 
   it('says so without a connection, and can be left', async () => {

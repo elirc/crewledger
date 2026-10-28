@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { notifyManager, useMutation } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Dialog } from './Dialog';
 import { Form } from './form';
@@ -30,7 +30,12 @@ export function FormDialog({
   onClose: () => void;
   children?: ReactNode;
 }) {
-  const change = useMutation({ mutationFn: save });
+  const change = useMutation({
+    mutationFn: async (values: FormData) => {
+      await save(values);
+      await pageHasHeard();
+    },
+  });
   return (
     <Dialog title={title} busy={change.isPending} onClose={onClose}>
       {/* As an option of `mutate`, it does not run any more when someone has left the page. */}
@@ -56,3 +61,10 @@ export function FormDialog({
     </Dialog>
   );
 }
+
+/**
+ * React Query has the new data before it tells the page, which it does in a timer. If the dialog
+ * closes in between, the button that opened it is still there and gets the focus, and then the
+ * page takes both away. This waits in the same line of timers, so it is always after the page.
+ */
+const pageHasHeard = () => new Promise<void>((resolve) => notifyManager.schedule(resolve));

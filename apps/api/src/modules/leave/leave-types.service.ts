@@ -8,7 +8,7 @@ import { AppError } from '../../platform/problem';
 import { AuditService } from '../audit';
 import { CompaniesService } from '../companies';
 
-const typeFields = { id: true, code: true, name: true, paid: true } as const;
+export const typeFields = { id: true, code: true, name: true, paid: true } as const;
 const withPolicy = {
   ...typeFields,
   policy: {

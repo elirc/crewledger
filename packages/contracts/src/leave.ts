@@ -39,3 +39,28 @@ export const leaveTypeSchema = z.object({
   policy: leavePolicySchema,
 });
 export type LeaveTypeDetails = z.infer<typeof leaveTypeSchema>;
+
+export const leaveBalanceSchema = z.object({
+  type: leaveTypeSchema.omit({ policy: true }),
+  /** Below zero when someone took more than they had. */
+  minutes: z.number().int(),
+});
+export type LeaveBalance = z.infer<typeof leaveBalanceSchema>;
+
+/** Every type of the company, by name, also the ones that someone has nothing of. */
+export interface LeaveBalances {
+  items: LeaveBalance[];
+}
+
+export const adjustLeaveSchema = z.strictObject({
+  typeId: idSchema,
+  /** What to add, or with a minus what to take away. */
+  minutes: z
+    .number()
+    .int()
+    .min(-MAX_MINUTES)
+    .max(MAX_MINUTES)
+    .refine((minutes) => minutes !== 0, 'Enter an amount other than zero'),
+  reason: z.string().trim().min(1, 'Say why').max(500, 'Use at most 500 characters'),
+});
+export type AdjustLeave = z.infer<typeof adjustLeaveSchema>;

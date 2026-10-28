@@ -1,3 +1,4 @@
+export { calculateCorrection, type AlreadyPaid } from './correction';
 export {
   calculatePayslip,
   payrollCost,

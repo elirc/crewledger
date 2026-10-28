@@ -133,7 +133,13 @@ correct pay. Do not enter it as a one-off earning, because the deductions would 
 - `ARREARS` lines are left out of the comparison: what was collected then stays collected.
   If the old period would now carry less forward, only the part that is still owed is
   written off. The rest is paid back, so nothing is recovered twice.
+- The new calculation starts from the arrears that the regular payslip collected, not from
+  everything that was owed then. Arrears from other periods are left alone.
 - A negative total is not taken from anyone's bank account. It becomes arrears.
+- A correction gets one `ARREARS` line of its own when net is not simply the sum of the
+  differences. It is negative when arrears are paid back, or when a negative total becomes
+  arrears, and positive when the difference settles what this period still owes. So on a
+  correction, net is always gross minus deductions.
 
 **Example.** The employee in the first worked example turns out to have had a salary of
 57,000, not 54,000, for the whole of October.

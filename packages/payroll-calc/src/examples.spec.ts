@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Day } from '@crewledger/dates';
-import { calculatePayslip, type Frequency, type LevyCategory } from '.';
+import { calculateCorrection, calculatePayslip, type Frequency, type LevyCategory } from '.';
 import { hourly, item, monthly, salaried } from './fixtures';
 
 interface Amount {
@@ -116,4 +116,20 @@ describe('the worked examples', () => {
       ...(arrearsOut === 0 ? [] : [['Carried forward as arrears', arrearsOut]]),
     ]);
   });
+});
+
+it('calculates the correction in the specification', () => {
+  const paid = calculatePayslip(monthly([salaried(54_000_00)]));
+  const shouldBe = calculatePayslip(monthly([salaried(57_000_00)]));
+  const correction = calculateCorrection({ payslips: [paid], arrearsOwedMinor: 0 }, shouldBe);
+
+  const columns = [paid, shouldBe, correction];
+  const codes = ['SALARY', 'PENSION', 'SOLIDARITY', 'INCOME_LEVY'];
+  expect(rows(section('## Corrections'))).toEqual([
+    ...codes.map((code) => [
+      code,
+      ...columns.map(({ lines }) => lines.find((line) => line.code === code)?.amountMinor),
+    ]),
+    ['Net', ...columns.map(({ netMinor }) => netMinor)],
+  ]);
 });

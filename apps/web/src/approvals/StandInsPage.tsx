@@ -59,7 +59,7 @@ export function StandInsPage() {
           While you are away, a colleague can decide on what waits for you, but not on their own
           requests. You can still decide yourself.
           {isPayroll(me.roles) &&
-            ' For a payroll run it has to be another payroll admin, and not the one who started it.'}
+            ' For a payroll run it has to be another payroll admin, and not the one who sent it.'}
         </p>
         {given.length === 0 ? (
           <p className="muted">Nobody at the moment.</p>

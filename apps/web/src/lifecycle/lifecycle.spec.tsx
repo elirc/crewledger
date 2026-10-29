@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { asOfToday, lookedAfter, profile, profileOf } from '../../test/people';
 import { meAs, mockApi, renderRoute } from '../../test/render';
@@ -128,6 +128,7 @@ describe('checklists', () => {
     expect(await screen.findByText('1 of 3 done')).toBeInTheDocument();
     expect(contract).toHaveAccessibleDescription('Done by Sol Marchetti, 9 Oct 2026, 09:00');
     expect(contract).toHaveFocus();
+    await waitFor(() => expect(contract).not.toHaveAttribute('aria-busy'));
 
     await userEvent.click(contract);
     expect(await screen.findByText('0 of 3 done')).toBeInTheDocument();
@@ -148,7 +149,9 @@ describe('checklists', () => {
     });
     renderRoute('/checklists/people');
     const contract = await box('File the signed contract');
-    await userEvent.click(contract);
+    // Without a pause after it, so the tick has to be there before the API or a timer can help.
+    fireEvent.click(contract);
+    expect(contract).toBeChecked();
     expect(await screen.findByRole('alert')).toHaveTextContent('Someone else has to tick off');
     expect(contract).not.toBeChecked();
   });

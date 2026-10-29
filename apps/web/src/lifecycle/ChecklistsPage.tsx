@@ -4,13 +4,14 @@ import type {
   ChecklistTaskDetails,
 } from '@crewledger/contracts';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Link, Outlet, useSearchParams } from 'react-router';
 import { api } from '../shared/api';
 import { Pager } from '../shared/DataTable';
 import { formatDay } from '../shared/dates';
 import { can, useMe } from '../shared/me';
 import { Moment } from '../shared/Moment';
+import { pageHasHeard } from '../shared/query-client';
 import { Badge, EmptyState, ErrorMessage, Loading, PageHeader, Tabs } from '../shared/ui';
 import { checklistsKey, checklistsQuery, type ChecklistBox } from './queries';
 
@@ -120,16 +121,21 @@ function Task({ task }: { task: ChecklistTaskDetails }) {
   const today = useMe().today ?? '';
   const queryClient = useQueryClient();
   const id = useId();
+  // What someone just did. It shows at once, and goes back if the API refuses it.
+  const [asked, setAsked] = useState<boolean | null>(null);
   const tick = useMutation({
     mutationFn: (isDone: boolean) =>
       api(`/api/app/checklist-tasks/${task.id}/${isDone ? 'complete' : 'reopen'}`, {
         method: 'POST',
       }),
     // Also after an error. The whole checklist goes away when someone stays after all.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: checklistsKey }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: checklistsKey });
+      await pageHasHeard();
+      setAsked(null);
+    },
   });
-  // What someone just did shows at once, and goes back if the API refuses it.
-  const isDone = tick.isPending ? tick.variables : task.completedAt !== null;
+  const isDone = asked ?? task.completedAt !== null;
   return (
     <li>
       <label>
@@ -138,9 +144,11 @@ function Task({ task }: { task: ChecklistTaskDetails }) {
           checked={isDone}
           disabled={!task.canUpdate}
           aria-describedby={id}
-          aria-busy={tick.isPending || undefined}
+          aria-busy={asked !== null || undefined}
           onChange={() => {
-            if (!tick.isPending) tick.mutate(!isDone);
+            if (asked !== null) return;
+            setAsked(!isDone);
+            tick.mutate(!isDone);
           }}
         />
         <span>{task.title}</span>

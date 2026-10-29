@@ -148,6 +148,17 @@ expiry, each a signed number of minutes. The balance is the sum. A pending reque
 hold, so two requests cannot spend the same day. The hold is taken while a lock on the
 employee's leave account is held.
 
+Leave is earned per calendar month and entered when the month is over in the company's time
+zone, in proportion to the weekly hours and to the working days of the month that someone was
+employed. A type can also give the whole year at its start. `leave_accrual_runs` has the months
+that are done, and a unique key on account, kind and month keeps a second run from adding
+anything.
+
+When a year ends, `expiry` takes all that is left and `carry_over` gives back what the policy
+lets people keep. Both have the first day of the new year. A debt stays, and so does the balance
+of a type without a limit. HR corrects a balance with an `adjustment`, which has a reason and a
+name.
+
 ### Payslips
 
 `payslips` holds one row per run and employee, with a unique constraint on the pair. Gross,

@@ -18,6 +18,7 @@ import { ManagerPage } from './people/ManagerPage';
 import { PayPage } from './people/PayPage';
 import { ProfileLayout } from './people/ProfileLayout';
 import { ProfilePage } from './people/ProfilePage';
+import { AuditPage } from './settings/AuditPage';
 import { CompanyPage } from './settings/CompanyPage';
 import { DepartmentsPage } from './settings/DepartmentsPage';
 import { PositionsPage } from './settings/PositionsPage';
@@ -110,6 +111,14 @@ export const routes: RouteObject[] = [
           { index: true, element: <DepartmentsPage /> },
           { path: 'positions', element: <PositionsPage /> },
         ],
+      },
+      {
+        path: 'settings/audit',
+        element: (
+          <Allowed page="/settings/audit">
+            <AuditPage />
+          </Allowed>
+        ),
       },
       { path: '*', element: <NotFound /> },
     ],

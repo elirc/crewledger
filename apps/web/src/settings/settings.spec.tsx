@@ -42,12 +42,17 @@ describe('the settings', () => {
       view.unmount();
       return names.slice(5);
     };
-    expect(await links('employee', 'company_admin')).toEqual(['Company', 'Users', 'Departments']);
+    expect(await links('employee', 'company_admin')).toEqual([
+      'Company',
+      'Users',
+      'Departments',
+      'Audit log',
+    ]);
     expect(await links('employee', 'hr_partner')).toEqual(['Departments']);
     expect(await links('employee', 'manager', 'payroll_admin')).toEqual([]);
   });
 
-  it.each(['/settings/company', '/settings/users', '/settings/departments'])(
+  it.each(['/settings/company', '/settings/users', '/settings/departments', '/settings/audit'])(
     'do not ask the API about %s for someone who may not use it',
     async (path) => {
       const calls = mockApi({});

@@ -64,6 +64,13 @@ export const navigation: NavigationItem[] = [
     permission: 'org.update',
     section: 'Settings',
   },
+  {
+    to: '/settings/audit',
+    label: 'Audit log',
+    about: 'Who changed what, and when.',
+    permission: 'audit.read',
+    section: 'Settings',
+  },
 ];
 
 export const navigationFor = (me: Me) => navigation.filter((item) => can(me, item.permission));

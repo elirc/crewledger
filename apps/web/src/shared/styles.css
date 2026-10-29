@@ -977,6 +977,28 @@ html:has(dialog[open]) {
   font-size: 0.875rem;
 }
 
+.raw {
+  font-size: 0.875rem;
+}
+
+.raw summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.raw pre {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.active-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
 .pager {
   display: flex;
   flex-wrap: wrap;

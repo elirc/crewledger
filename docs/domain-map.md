@@ -40,6 +40,10 @@ which opens the transaction and calls their services. Nothing else in Companies 
 make sure that a department is empty before it is archived, it **reads** `employees`,
 `job_assignments` and `manager_assignments`. It never writes them.
 
+The monthly accrual in `leave` needs the hours of everybody who was employed in a month. It
+**reads** `companies`, `employees` and `job_assignments` for that, and never writes them.
+Everything else in `leave` asks `PeopleService`.
+
 ## Who depends on whom
 
 ```mermaid

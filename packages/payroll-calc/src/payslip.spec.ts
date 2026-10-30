@@ -1,5 +1,14 @@
 import { calculatePayslip, payrollCost, schemeFor, type LevyCategory, type PayslipInput } from '.';
-import { amounts, fortnightly, hourly, item, monthly, OCTOBER, salaried } from './fixtures';
+import {
+  amounts,
+  FORTNIGHT,
+  fortnightly,
+  hourly,
+  item,
+  monthly,
+  OCTOBER,
+  salaried,
+} from './fixtures';
 
 describe('earnings', () => {
   it('pays the same for a full month, however many working days it has', () => {
@@ -189,11 +198,9 @@ describe('input that cannot be right', () => {
   const holiday = { day: '2026-10-12', weeklyMinutes: 2400 };
 
   it.each<[string, PayslipInput, RegExp]>([
-    [
-      'a period without working days',
-      monthly([], { period: { ...OCTOBER, to: OCTOBER.from } }),
-      /working days/,
-    ],
+    ['an empty period', monthly([], { period: { ...OCTOBER, to: OCTOBER.from } }), / 0 days/],
+    ['a fortnight paid as a month', monthly([], { period: FORTNIGHT }), /monthly .* 14 days/],
+    ['a month paid as a fortnight', fortnightly([], { period: OCTOBER }), /fortnightly .* 31 days/],
     [
       'a period before the scheme',
       monthly([], { period: { from: '2019-12-01', to: '2020-01-01' } }),

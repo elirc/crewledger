@@ -103,6 +103,8 @@ const SCHEME_CODES: ReadonlySet<string> = new Set([
 const BPS = 10_000;
 const MINUTES_PER_HOUR = 60;
 const WORKING_DAYS_PER_WEEK = 5;
+/** The fewest and the most days a period can have. */
+const PERIOD_DAYS = { monthly: [28, 31], fortnightly: [14, 14] } as const;
 
 /** Calculates one payslip as docs/payroll/specification.md describes it. */
 export function calculatePayslip(input: PayslipInput): Payslip {
@@ -248,9 +250,12 @@ function incomeLevy(taxableMinor: number, bands: readonly Band[], periods: numbe
 
 /** Refuses input that cannot be right. The messages name no amounts, because they get logged. */
 function check(input: PayslipInput, scheme: Scheme): void {
-  const { period, segments, publicHolidays } = input;
-  if (workingDays(period.from, period.to) === 0) {
-    throw new RangeError('a period needs working days');
+  const { frequency, period, segments, publicHolidays } = input;
+  // The wrong frequency would pay everyone on a schedule about double, or half.
+  const [fewest, most] = PERIOD_DAYS[frequency];
+  const days = daysBetween(period.from, period.to);
+  if (days < fewest || days > most) {
+    throw new RangeError(`a ${frequency} period cannot have ${days} days`);
   }
 
   let end = period.from;

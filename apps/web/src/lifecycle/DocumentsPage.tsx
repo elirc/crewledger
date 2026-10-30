@@ -62,7 +62,7 @@ export function DocumentsPage() {
         <ErrorMessage error={documents.error} retry={() => void documents.refetch()} />
       )}
       {items?.length === 0 && (
-        <EmptyState title="No documents yet">
+        <EmptyState title={hidesPay ? 'No other documents yet' : 'No documents yet'}>
           {person.isSelf && <p>Contracts and certificates show up here once HR has added them.</p>}
         </EmptyState>
       )}

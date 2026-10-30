@@ -62,6 +62,7 @@ describe('documents', () => {
     mockApi({ ...profileOf(lookedAfter), [list]: documentsOf([], true, false) });
     const view = renderRoute('/people/petra/documents');
     expect(await screen.findByText(/^You cannot see what Petra earns/)).toBeInTheDocument();
+    expect(screen.getByText('No other documents yet')).toBeInTheDocument();
     view.unmount();
 
     mockApi({ ...profileOf(lookedAfter), [list]: documentsOf([]) });

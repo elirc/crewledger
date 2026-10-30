@@ -18,7 +18,7 @@ describe('leave accrual', () => {
     timeZone = 'Etc/UTC',
     options: { opened?: string; status?: CompanyStatus } = {},
   ) => {
-    const { opened = '2026-01-15', status } = options;
+    const { opened = '2026-10-05', status } = options;
     const { id } = await t.make.company({ timeZone, status, createdAt: toDate(opened) });
     await addTypes(t, id);
     return id;
@@ -30,13 +30,8 @@ describe('leave accrual', () => {
     });
 
   it('comes once, when the month is over where the company is', async () => {
-    const inZone = async (timeZone: string) => {
-      const companyId = await open(timeZone);
-      await doneUntil(companyId, '2026-09-01');
-      return t.make.employee(companyId);
-    };
-    const oslo = await inZone('Europe/Oslo');
-    const chicago = await inZone('America/Chicago');
+    const oslo = await t.make.employee(await open('Europe/Oslo'));
+    const chicago = await t.make.employee(await open('America/Chicago'));
     const october = ['annual accrual 1000 for 2026-10-01', 'sick grant 4800 for 2026-01-01'];
 
     at(t, '2026-10-31T23:30:00Z');
@@ -63,6 +58,10 @@ describe('leave accrual', () => {
     await changeHours(t, fewerHours.id, 1_200, '2026-10-15');
     const joined = await t.make.employee(companyId, { startDate: '2026-10-19' });
     const left = await t.make.employee(companyId, { endDate: '2026-10-19' });
+    const wasHereBriefly = await t.make.employee(companyId, {
+      startDate: '2026-10-05',
+      endDate: '2026-10-17',
+    });
     const startsToday = await t.make.employee(companyId, { startDate: '2026-11-01' });
     const goneBefore = await t.make.employee(companyId, { endDate: '2026-10-01' });
 
@@ -83,8 +82,15 @@ describe('leave accrual', () => {
       'annual accrual 455 for 2026-10-01', // 1,000 × 10 ÷ 22
       'sick grant 993 for 2026-01-01', // 4,800 × 54 ÷ 261
     ]);
-    // What is left gets paid out, so the last month counts. The new grant is for who stays.
-    expect(await ledgerOf(t, left.id)).toEqual(['annual accrual 545 for 2026-10-01']);
+    // What is left gets paid out, so the last month counts.
+    expect(await ledgerOf(t, left.id)).toEqual([
+      'annual accrual 545 for 2026-10-01', // 1,000 × 12 ÷ 22
+      'sick grant 3807 for 2026-01-01', // 4,800 × 207 ÷ 261
+    ]);
+    expect(await ledgerOf(t, wasHereBriefly.id)).toEqual([
+      'annual accrual 455 for 2026-10-01', // 1,000 × 10 ÷ 22
+      'sick grant 184 for 2026-01-01', // 4,800 × 10 ÷ 261
+    ]);
     expect(await ledgerOf(t, startsToday.id)).toEqual(['sick grant 809 for 2026-01-01']);
     expect(await ledgerOf(t, goneBefore.id)).toEqual([]);
   });
@@ -115,9 +121,7 @@ describe('leave accrual', () => {
   });
 
   it('catches up on every month that was missed, with the new year in its place', async () => {
-    const companyId = await open();
-    const employee = await t.make.employee(companyId);
-    await doneUntil(companyId, '2026-09-01');
+    const employee = await t.make.employee(await open());
     at(t, '2027-02-03T12:00:00Z');
     await run();
     expect(await ledgerOf(t, employee.id)).toEqual([
@@ -146,6 +150,27 @@ describe('leave accrual', () => {
     ]);
   });
 
+  it('starts there also when nothing ran for a while', async () => {
+    const employee = await t.make.employee(await open('Etc/UTC', { opened: '2026-10-10' }));
+    at(t, '2026-12-05T12:00:00Z');
+    await run();
+    expect(await ledgerOf(t, employee.id)).toEqual([
+      'annual accrual 1000 for 2026-10-01',
+      'annual accrual 1000 for 2026-11-01',
+      'sick grant 4800 for 2026-01-01',
+    ]);
+  });
+
+  it('waits for a company that has no types yet', async () => {
+    const { id } = await t.make.company({ createdAt: new Date('2026-10-31T23:59:00Z') });
+    const employee = await t.make.employee(id);
+    at(t, '2026-11-01T00:10:00Z');
+    await run();
+    await addTypes(t, id);
+    await run();
+    expect(await ledgerOf(t, employee.id)).toContain('annual accrual 1000 for 2026-10-01');
+  });
+
   it('goes on while a company is suspended', async () => {
     const employee = await t.make.employee(await open('Etc/UTC', { status: 'suspended' }));
     at(t, '2026-11-01T00:10:00Z');
@@ -168,10 +193,24 @@ describe('leave accrual', () => {
     });
 
     /** Someone with minutes entered by hand, and after the run with 1,000 for December. */
-    const personWith = async (minutes: number, options: { type?: string; when?: Date } = {}) => {
-      const { id: employeeId } = await t.make.employee(companyId);
-      await enter(employeeId, minutes, options);
+    const personWith = async (
+      minutes: number,
+      { type, endDate }: { type?: string; endDate?: string } = {},
+    ) => {
+      const { id: employeeId } = await t.make.employee(companyId, { endDate });
+      await enter(employeeId, minutes, { type });
       return employeeId;
+    };
+    /** A type that gives its minutes on the first day of a year. */
+    const addType = async (
+      name: string,
+      policy: { minutesPerYear: number; carryOverLimitMinutes: number | null },
+    ) => {
+      const { id } = await t.prisma.leaveType.create({ data: { companyId, name, paid: true } });
+      await t.prisma.leavePolicy.create({
+        data: { companyId, typeId: id, accruesMonthly: false, allowsNegative: false, ...policy },
+      });
+      return id;
     };
     const enter = async (
       employeeId: string,
@@ -202,7 +241,7 @@ describe('leave accrual', () => {
     it('keeps five days of annual leave, with December and without what came later', async () => {
       const employeeId = await personWith(2_000);
       await enter(employeeId, 480, { when: AFTER });
-      await run();
+      await Promise.all([run(), run()]);
       await run();
       expect(await annual(employeeId)).toEqual([
         'annual accrual 1000 for 2026-12-01',
@@ -233,20 +272,34 @@ describe('leave accrual', () => {
       ]);
     });
 
+    it('takes nothing from someone whose last day was in the old year', async () => {
+      const lastDay = await personWith(2_000, { endDate: '2027-01-01' });
+      const oneDayMore = await personWith(2_000, { endDate: '2027-01-02' });
+      await run();
+      const earned = ['annual accrual 1000 for 2026-12-01', 'annual adjustment 2000'];
+      expect(await annual(lastDay)).toEqual(earned);
+      expect(await annual(oneDayMore)).toEqual([
+        ...earned,
+        'annual carry_over 2400 for 2027-01-01',
+        'annual expiry -3000 for 2027-01-01',
+      ]);
+    });
+
+    it('gives someone who joined in December the rest of the old year first', async () => {
+      await addType('Study', { minutesPerYear: 12_000, carryOverLimitMinutes: 2_400 });
+      const { id } = await t.make.employee(companyId, { startDate: '2026-12-07' });
+      await run();
+      const study = (await ledgerOf(t, id)).filter((entry) => entry.startsWith('Study'));
+      expect(study).toEqual([
+        'Study carry_over 874 for 2027-01-01',
+        'Study expiry -874 for 2027-01-01',
+        'Study grant 12000 for 2027-01-01',
+        'Study grant 874 for 2026-01-01', // 12,000 × 19 ÷ 261
+      ]);
+    });
+
     it('leaves a type without a limit alone', async () => {
-      const { id: type } = await t.prisma.leaveType.create({
-        data: { companyId, name: 'Time bank', paid: true },
-      });
-      await t.prisma.leavePolicy.create({
-        data: {
-          companyId,
-          typeId: type,
-          minutesPerYear: 0,
-          accruesMonthly: false,
-          carryOverLimitMinutes: null,
-          allowsNegative: false,
-        },
-      });
+      const type = await addType('Time bank', { minutesPerYear: 0, carryOverLimitMinutes: null });
       const employeeId = await personWith(9_000, { type });
       await run();
       expect(await ledgerOf(t, employeeId)).toContain('Time bank adjustment 9000');

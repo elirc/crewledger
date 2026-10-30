@@ -147,3 +147,10 @@ INSERT INTO "leave_policies"
 SELECT "types"."id", "types"."company_id", "standard"."minutes_per_year", "standard"."accrues_monthly",
   "standard"."limit", "standard"."allows_negative", CURRENT_TIMESTAMP
 FROM "types" JOIN "standard" USING ("code");
+
+-- These companies start with the month that is under way. HR knows what people had before it.
+INSERT INTO "leave_accrual_runs" ("company_id", "month", "finished_at")
+SELECT "id",
+  (date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE "time_zone") - INTERVAL '1 month')::date,
+  CURRENT_TIMESTAMP
+FROM "companies";

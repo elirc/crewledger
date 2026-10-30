@@ -150,14 +150,21 @@ employee's leave account is held.
 
 Leave is earned per calendar month and entered when the month is over in the company's time
 zone, in proportion to the weekly hours and to the working days of the month that someone was
-employed. A type can also give the whole year at its start. `leave_accrual_runs` has the months
-that are done, and a unique key on account, kind and month keeps a second run from adding
-anything.
+employed. A type can also give the whole year at its start, and then somebody who joins later
+gets the rest of it after their first month. `leave_accrual_runs` has the months that are done,
+and a unique key on account, kind and month keeps a second run from adding anything.
+
+A company starts with the month in which it was opened. HR enters what people had before that,
+but only for types that build up by month. The others come by themselves.
 
 When a year ends, `expiry` takes all that is left and `carry_over` gives back what the policy
 lets people keep. Both have the first day of the new year. A debt stays, and so does the balance
-of a type without a limit. HR corrects a balance with an `adjustment`, which has a reason and a
-name.
+of a type without a limit. Someone whose last day was in the old year keeps everything, because
+it is paid out. Leave that was asked for in the old year has come out of it. If it is given back
+later, it comes back in full, also above the limit.
+
+Entries are not corrected when somebody's hours or last day change afterwards. HR does that with
+an `adjustment`, which has a reason and a name.
 
 ### Payslips
 

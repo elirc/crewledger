@@ -114,7 +114,10 @@ employee's own line. Gross below zero costs no solidarity.
 
 ## Step 5: Checks before a run can be approved
 
-- `net = gross − deductions` on every payslip with a gross of zero or more. Otherwise net is zero.
+- On a regular payslip with a gross of zero or more, `net = gross − deductions`. Otherwise net
+  is zero.
+- On a correction, `net = gross − deductions` always, and net is never below zero. Gross can be
+  below zero and still leave something to pay, as with a lower salary in a better levy category.
 - Run totals equal the sum of the payslips.
 - The bank file total equals the sum of net pay, with one payment per employee.
 - Nobody appears twice, and nobody employed in the period is missing without a reason.
@@ -138,8 +141,9 @@ correct pay. Do not enter it as a one-off earning, because the deductions would 
 - A negative total is not taken from anyone's bank account. It becomes arrears.
 - A correction gets one `ARREARS` line of its own when net is not simply the sum of the
   differences. It is negative when arrears are paid back, or when a negative total becomes
-  arrears, and positive when the difference settles what this period still owes. So on a
-  correction, net is always gross minus deductions.
+  arrears, and positive when the difference settles what this period still owes.
+- A correction counts when it has lines **or** when it changes the arrears. A benefit that
+  should have cost less can lower what is owed without changing a line.
 
 **Example.** The employee in the first worked example turns out to have had a salary of
 57,000, not 54,000, for the whole of October.

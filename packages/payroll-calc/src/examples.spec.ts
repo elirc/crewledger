@@ -121,7 +121,10 @@ describe('the worked examples', () => {
 it('calculates the correction in the specification', () => {
   const paid = calculatePayslip(monthly([salaried(54_000_00)]));
   const shouldBe = calculatePayslip(monthly([salaried(57_000_00)]));
-  const correction = calculateCorrection({ payslips: [paid], arrearsOwedMinor: 0 }, shouldBe);
+  const correction = calculateCorrection(
+    { regular: paid, corrections: [], arrearsOwedMinor: 0 },
+    shouldBe,
+  );
 
   const columns = [paid, shouldBe, correction];
   const codes = ['SALARY', 'PENSION', 'SOLIDARITY', 'INCOME_LEVY'];

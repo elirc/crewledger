@@ -73,7 +73,11 @@ export interface Payslip {
   readonly grossMinor: number;
   readonly taxableMinor: number;
   readonly netMinor: number;
-  /** What the employee owed before this payslip, and what they owe after it. */
+  /**
+   * What the employee owed before this payslip, and what they owe after it. A correction only
+   * counts the arrears that its own period added, so do not use these as someone's balance.
+   * The `arrears` table holds that.
+   */
   readonly arrearsInMinor: number;
   readonly arrearsOutMinor: number;
   /** In the order of the specification. Lines of zero are left out. */

@@ -2,8 +2,10 @@ import { assertCount, total, type Line, type LineKind, type Payslip } from './pa
 
 /** What happened to one period so far. */
 export interface AlreadyPaid {
-  /** Its regular payslip, if there was one, and every earlier correction. */
-  readonly payslips: readonly Payslip[];
+  /** The payslip of the regular run, or null for someone whom that run missed. */
+  readonly regular: Payslip | null;
+  /** Every earlier correction of the period. */
+  readonly corrections: readonly Payslip[];
   /**
    * What the employee still owes today of the arrears that this period added. Arrears from
    * other periods do not belong here, because a correction leaves them alone.
@@ -15,15 +17,18 @@ export interface AlreadyPaid {
  * The payslip that turns what was paid for a period into what should have been paid.
  *
  * `recalculated` is the whole period, calculated with what is known today. Its
- * `arrearsInMinor` is what the regular payslip collected then, because that stays collected.
+ * `arrearsInMinor` has to be what the regular payslip collected then, because that stays
+ * collected. The input of the regular run has all that was owed, so it cannot be reused as is.
  */
 export function calculateCorrection(paid: AlreadyPaid, recalculated: Payslip): Payslip {
-  const { payslips, arrearsOwedMinor } = paid;
+  const { regular, corrections, arrearsOwedMinor } = paid;
+  const payslips = regular ? [regular, ...corrections] : corrections;
+  const collected = total(regular?.lines.filter(({ code }) => code === 'ARREARS') ?? []);
+  if (recalculated.arrearsInMinor !== collected) {
+    throw new RangeError('the recalculation must start from the arrears that were collected');
+  }
   assertCount('arrearsOwedMinor', arrearsOwedMinor);
-  const added = payslips.reduce(
-    (sum, payslip) => sum + addedArrears(payslip),
-    recalculated.arrearsInMinor,
-  );
+  const added = payslips.reduce((sum, payslip) => sum + addedArrears(payslip), collected);
   if (arrearsOwedMinor > added) {
     throw new RangeError('arrearsOwedMinor is more than this period added');
   }

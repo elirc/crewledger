@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { contains, intersect, overlaps, toDate, toDay, todayIn, type Day } from '@crewledger/dates';
-import type { Prisma } from '@crewledger/db';
+import { contains, intersect, toDate, toDay, todayIn, type Day } from '@crewledger/dates';
+import { addStandardLeaveTypes, type Prisma } from '@crewledger/db';
 import { Clock } from '../../platform/clock';
 import { Scheduled } from '../../platform/events';
 import { PrismaService } from '../../platform/prisma.service';
@@ -32,7 +32,7 @@ interface DueCompany {
 /**
  * Gives people their leave when a month is over in the time zone of their company. That is the
  * first moment when we know who was employed in it, for how many days and with which hours. It
- * includes people who left during the month, because what they have left is paid out.
+ * includes people who left during the month, because they earned a part of it too.
  */
 @Injectable()
 export class AccrualJob {
@@ -51,11 +51,23 @@ export class AccrualJob {
   @Scheduled('leave.accrue', EVERY_MS)
   async run(): Promise<void> {
     const now = this.clock.now();
+    await this.addMissingTypes();
     for (;;) {
       const due = await this.dueCompanies(now);
       if (due.size === 0) return;
       await this.accrue(due, now);
       this.logger.log(`accrued a month of leave in ${due.size} companies`);
+    }
+  }
+
+  /** For a company that `company.created` has not reached. Nobody in it would earn anything. */
+  private async addMissingTypes(): Promise<void> {
+    const companies = await this.prisma.client.company.findMany({
+      where: { leaveTypes: { none: {} } },
+      select: { id: true },
+    });
+    for (const { id } of companies) {
+      await this.prisma.transaction((tx) => addStandardLeaveTypes(tx, id));
     }
   }
 
@@ -95,11 +107,10 @@ export class AccrualJob {
   /**
    * The companies that miss a month, each with the first one it misses. Also suspended ones:
    * nobody can sign in there, but the people still work. A new company starts with the month in
-   * which it was opened, and waits here until it has its types.
+   * which it was opened.
    */
   private async dueCompanies(now: Date): Promise<Map<string, DueCompany>> {
     const companies = await this.prisma.client.company.findMany({
-      where: { leaveTypes: { some: {} } },
       select: {
         id: true,
         timeZone: true,
@@ -132,7 +143,7 @@ export class AccrualJob {
 
   /**
    * Takes what is left of the old year and gives back what the policy lets people keep. Someone
-   * who is below zero stays there, and someone who has left keeps everything, to be paid out.
+   * who is below zero stays there, and someone who has left keeps everything.
    *
    * What counts is the balance at midnight with the last month added, also when this runs later.
    * Leave that was asked for before then has come out of the old year, whenever it is taken.
@@ -172,19 +183,20 @@ export class AccrualJob {
 
 /**
  * What belongs to the month that ended. For the types that come at once, it is the rest of the
- * year for everyone who joined in it. The others have that entry already.
+ * year for who joined in it. Nobody else gets one here, because a type that was made a moment ago
+ * must not give anything for a year that is over.
  */
 function earned(
   employee: EmployeeWithLeave,
   { month }: DueCompany,
   now: Date,
 ): Prisma.LeaveEntryCreateManyInput[] {
-  if (!overlaps(employment(employee), month)) return [];
   const hours = hoursOf(employee);
   const accruals = entries(employee, 'accrual', month, now, (policy) =>
     policy.accruesMonthly ? monthlyAccrual(policy.minutesPerYear, hours, month) : 0,
   );
-  return [...accruals, ...grants(employee, month.from, now)];
+  const joined = contains(month, toDay(employee.startDate));
+  return joined ? [...accruals, ...grants(employee, month.from, now)] : accruals;
 }
 
 /** On the first day of a year, the whole of it. On any other first, for who starts that day. */

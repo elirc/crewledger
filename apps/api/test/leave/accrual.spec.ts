@@ -82,11 +82,7 @@ describe('leave accrual', () => {
       'annual accrual 455 for 2026-10-01', // 1,000 × 10 ÷ 22
       'sick grant 993 for 2026-01-01', // 4,800 × 54 ÷ 261
     ]);
-    // What is left gets paid out, so the last month counts.
-    expect(await ledgerOf(t, left.id)).toEqual([
-      'annual accrual 545 for 2026-10-01', // 1,000 × 12 ÷ 22
-      'sick grant 3807 for 2026-01-01', // 4,800 × 207 ÷ 261
-    ]);
+    expect(await ledgerOf(t, left.id)).toEqual(['annual accrual 545 for 2026-10-01']); // 1,000 × 12 ÷ 22
     expect(await ledgerOf(t, wasHereBriefly.id)).toEqual([
       'annual accrual 455 for 2026-10-01', // 1,000 × 10 ÷ 22
       'sick grant 184 for 2026-01-01', // 4,800 × 10 ÷ 261
@@ -161,14 +157,14 @@ describe('leave accrual', () => {
     ]);
   });
 
-  it('waits for a company that has no types yet', async () => {
+  it('gives a company its types when the event has not come yet', async () => {
     const { id } = await t.make.company({ createdAt: new Date('2026-10-31T23:59:00Z') });
     const employee = await t.make.employee(id);
     at(t, '2026-11-01T00:10:00Z');
     await run();
-    await addTypes(t, id);
-    await run();
     expect(await ledgerOf(t, employee.id)).toContain('annual accrual 1000 for 2026-10-01');
+    await addTypes(t, id);
+    expect(await t.prisma.leaveType.count()).toBe(3);
   });
 
   it('goes on while a company is suspended', async () => {
@@ -296,6 +292,17 @@ describe('leave accrual', () => {
         'Study grant 12000 for 2027-01-01',
         'Study grant 874 for 2026-01-01', // 12,000 × 19 ÷ 261
       ]);
+    });
+
+    it('gives nothing for the old year when a type was made at its end', async () => {
+      await addType('Study', { minutesPerYear: 12_000, carryOverLimitMinutes: 2_400 });
+      const stays = await t.make.employee(companyId);
+      const leaves = await t.make.employee(companyId, { endDate: '2027-01-01' });
+      await run();
+      const study = async (employeeId: string) =>
+        (await ledgerOf(t, employeeId)).filter((entry) => entry.startsWith('Study'));
+      expect(await study(stays.id)).toEqual(['Study grant 12000 for 2027-01-01']);
+      expect(await study(leaves.id)).toEqual([]);
     });
 
     it('leaves a type without a limit alone', async () => {

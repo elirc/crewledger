@@ -159,9 +159,9 @@ but only for types that build up by month. The others come by themselves.
 
 When a year ends, `expiry` takes all that is left and `carry_over` gives back what the policy
 lets people keep. Both have the first day of the new year. A debt stays, and so does the balance
-of a type without a limit. Someone whose last day was in the old year keeps everything, because
-it is paid out. Leave that was asked for in the old year has come out of it. If it is given back
-later, it comes back in full, also above the limit.
+of a type without a limit. Someone whose last day was in the old year keeps everything. Leave
+that was asked for in the old year has come out of it. If it is given back later, it comes back
+in full, also above the limit.
 
 Entries are not corrected when somebody's hours or last day change afterwards. HR does that with
 an `adjustment`, which has a reason and a name.

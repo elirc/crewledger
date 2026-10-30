@@ -1,3 +1,6 @@
+-- The foreign keys lock employees, users and companies. Fail instead of holding up their writes.
+SET lock_timeout = '3s';
+
 -- CreateEnum
 CREATE TYPE "leave_type_code" AS ENUM ('annual', 'sick', 'unpaid');
 

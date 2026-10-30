@@ -842,6 +842,11 @@ html:has(dialog[open]) {
   font-variant-numeric: tabular-nums;
 }
 
+/* Its text stands where the text of a cell without a button would. */
+.table td > .button--quiet {
+  margin: calc(-0.5rem - 1px);
+}
+
 @media (max-width: 40rem) {
   .table,
   .table tbody,

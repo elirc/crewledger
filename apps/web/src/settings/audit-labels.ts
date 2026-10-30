@@ -1,5 +1,6 @@
 import type { AuditLogEntry } from '@crewledger/contracts';
 import { formatDay, lastDay } from '../shared/dates';
+import { formatHours } from '../shared/hours';
 
 /** What the API records today. It can send others, and those are shown the way they come. */
 export const actionLabels: Record<string, string> = {
@@ -33,6 +34,7 @@ export const actionLabels: Record<string, string> = {
   'leave_type.created': 'Type of leave added',
   'leave_type.updated': 'Type of leave changed',
   'manager.changed': 'Manager changed',
+  'overtime_policy.changed': 'Overtime rules changed',
   'pay_details.changed': 'Pay details changed',
   'pay_schedule.assigned': 'Pay schedule chosen',
   'pay_schedule.created': 'Pay schedule added',
@@ -81,7 +83,11 @@ export function describeDetails(details: AuditLogEntry['details']): string[] {
       return readable.length > 0 ? `${words(key)}: ${readable.map(lowerWords).join(', ')}` : [];
     }
     if (typeof value === 'boolean') return `${words(key)}: ${value ? 'yes' : 'no'}`;
-    if (typeof value === 'number') return `${words(key)}: ${value}`;
+    if (typeof value === 'number') {
+      return /minutes$/i.test(key)
+        ? `${words(key.replace(/minutes$/i, 'Hours'))}: ${formatHours(value)}`
+        : `${words(key)}: ${value}`;
+    }
     if (typeof value === 'string' && !isId(value)) {
       // One of our own words, such as `id_check`. What somebody typed stays as it is.
       const isWord = /^[a-z]+(_[a-z]+)+$/.test(value);

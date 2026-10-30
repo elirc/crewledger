@@ -96,6 +96,7 @@ describe('the details of an entry', () => {
     ],
     [{ changes: { timeZone: { from: 'UTC', to: 'Asia/Tokyo' } } }, ['Changed: time zone']],
     [{ from: id(6), to: null }, []],
+    [{ weeklyMinutes: 2250 }, ['Weekly hours: 37 h 30 min']],
   ])('%j', (details, lines) => {
     expect(describeDetails(details)).toEqual(lines);
   });

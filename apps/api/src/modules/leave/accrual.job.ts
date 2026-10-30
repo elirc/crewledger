@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { addDays, contains, intersect, toDate, toDay, todayIn } from '@crewledger/dates';
+import { contains, intersect, overlaps, toDate, toDay, todayIn, type Day } from '@crewledger/dates';
 import type { Prisma } from '@crewledger/db';
 import { Clock } from '../../platform/clock';
 import { Scheduled } from '../../platform/events';
@@ -70,7 +70,7 @@ export class AccrualJob {
     });
 
     await db.leaveEntry.createMany({
-      data: employees.flatMap((employee) => accruals(employee, due.get(employee.companyId)!, now)),
+      data: employees.flatMap((employee) => earned(employee, due.get(employee.companyId)!, now)),
       skipDuplicates: true,
     });
     // The year that ends needs its last month, and must not contain anything of the next one.
@@ -78,7 +78,7 @@ export class AccrualJob {
       if (company.month.to === yearOf(company.month.to).from) await this.closeYear(company, now);
     }
     await db.leaveEntry.createMany({
-      data: employees.flatMap((employee) => grants(employee, due.get(employee.companyId)!, now)),
+      data: employees.flatMap((employee) => ahead(employee, due.get(employee.companyId)!, now)),
       skipDuplicates: true,
     });
 
@@ -95,10 +95,11 @@ export class AccrualJob {
   /**
    * The companies that miss a month, each with the first one it misses. Also suspended ones:
    * nobody can sign in there, but the people still work. A new company starts with the month in
-   * which it was opened.
+   * which it was opened, and waits here until it has its types.
    */
   private async dueCompanies(now: Date): Promise<Map<string, DueCompany>> {
     const companies = await this.prisma.client.company.findMany({
+      where: { leaveTypes: { some: {} } },
       select: {
         id: true,
         timeZone: true,
@@ -112,9 +113,8 @@ export class AccrualJob {
       const [last] = leaveAccrualRuns;
       const month = last
         ? monthOf(monthOf(toDay(last.month)).to)
-        : monthOf(addDays(thisMonth.from, -1));
-      if (month.to > thisMonth.from || month.to <= todayIn(timeZone, createdAt)) continue;
-      due.set(id, { id, timeZone, month });
+        : monthOf(todayIn(timeZone, createdAt));
+      if (month.to <= thisMonth.from) due.set(id, { id, timeZone, month });
     }
     return due;
   }
@@ -132,7 +132,7 @@ export class AccrualJob {
 
   /**
    * Takes what is left of the old year and gives back what the policy lets people keep. Someone
-   * who is below zero stays there.
+   * who is below zero stays there, and someone who has left keeps everything, to be paid out.
    *
    * What counts is the balance at midnight with the last month added, also when this runs later.
    * Leave that was asked for before then has come out of the old year, whenever it is taken.
@@ -144,9 +144,11 @@ export class AccrualJob {
         SELECT a.company_id, a.id AS account_id, p.carry_over_limit_minutes AS keeps,
           sum(l.minutes) AS minutes
         FROM leave_accounts a
+        JOIN employees e ON e.company_id = a.company_id AND e.id = a.employee_id
         JOIN leave_policies p ON p.company_id = a.company_id AND p.type_id = a.type_id
         JOIN leave_ledger l ON l.company_id = a.company_id AND l.account_id = a.id
         WHERE a.company_id = ${id}::uuid AND p.carry_over_limit_minutes IS NOT NULL
+          AND (e.end_date IS NULL OR e.end_date > ${newYear}::date)
           AND CASE
             WHEN l.month IS NULL
               THEN l.created_at < (${newYear}::date::timestamp AT TIME ZONE ${timeZone}::text)
@@ -163,34 +165,44 @@ export class AccrualJob {
           ('carry_over'::leave_entry_kind, LEAST(minutes, keeps))
       ) AS entry (kind, change)
       WHERE change <> 0
+      ORDER BY account_id, kind
       ON CONFLICT (account_id, kind, month) DO NOTHING`;
   }
 }
 
-/** The part of each month that someone earned, for the types that build up over the year. */
-function accruals(
+/**
+ * What belongs to the month that ended. For the types that come at once, it is the rest of the
+ * year for everyone who joined in it. The others have that entry already.
+ */
+function earned(
   employee: EmployeeWithLeave,
   { month }: DueCompany,
   now: Date,
 ): Prisma.LeaveEntryCreateManyInput[] {
+  if (!overlaps(employment(employee), month)) return [];
   const hours = hoursOf(employee);
-  return entries(employee, 'accrual', month, now, (policy) =>
+  const accruals = entries(employee, 'accrual', month, now, (policy) =>
     policy.accruesMonthly ? monthlyAccrual(policy.minutesPerYear, hours, month) : 0,
   );
+  return [...accruals, ...grants(employee, month.from, now)];
 }
 
-/**
- * A whole year for the types that come at once. Someone who joins later gets the rest of their
- * first year on the first day of the next month.
- */
-function grants(
+/** On the first day of a year, the whole of it. On any other first, for who starts that day. */
+function ahead(
   employee: EmployeeWithLeave,
   { month }: DueCompany,
   now: Date,
 ): Prisma.LeaveEntryCreateManyInput[] {
-  const today = month.to;
-  if (!contains(employment(employee), today)) return [];
-  const year = yearOf(today);
+  return contains(employment(employee), month.to) ? grants(employee, month.to, now) : [];
+}
+
+/** The year around a day, for the types that come at once. */
+function grants(
+  employee: EmployeeWithLeave,
+  day: Day,
+  now: Date,
+): Prisma.LeaveEntryCreateManyInput[] {
+  const year = yearOf(day);
   const hours = hoursOf(employee);
   return entries(employee, 'grant', year, now, (policy) =>
     policy.accruesMonthly ? 0 : yearlyGrant(policy.minutesPerYear, hours, year),

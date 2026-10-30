@@ -62,6 +62,8 @@ describe('leave balances', () => {
       await person.client.get(balances(f.petra)).expect(403);
     }
     await f.petra.client.get(balances(f.hana)).expect(403);
+    // Marta is not in the department that Sol looks after.
+    await f.sol.client.get(balances(f.marta)).expect(403);
     await t.http().get(balances(f.petra)).expect(401);
 
     const other = await fernhill(t);
@@ -111,6 +113,7 @@ describe('leave balances', () => {
       await person.client.post(adjustments(f.petra)).send(change()).expect(403);
     }
     await partner.client.post(adjustments(partner)).send(change()).expect(403);
+    await f.sol.client.post(adjustments(f.marta)).send(change()).expect(403);
 
     const other = await fernhill(t);
     await other.sol.client.post(adjustments(f.petra)).send(change()).expect(404);

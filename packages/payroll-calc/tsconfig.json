@@ -2,5 +2,6 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "rootDir": "src", "outDir": "dist" },
   "include": ["src"],
-  "exclude": ["**/*.spec.ts", "src/fixtures.ts"]
+  "exclude": ["**/*.spec.ts", "src/fixtures.ts"],
+  "references": [{ "path": "../dates" }, { "path": "../money" }]
 }

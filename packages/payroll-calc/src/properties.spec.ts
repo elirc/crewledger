@@ -113,7 +113,7 @@ it(
         calculatePayslip({ ...input, arrearsInMinor: collected(regular) });
 
       const older = first.arrearsInMinor - collected(regular);
-      const payslips = [regular];
+      const corrections: Payslip[] = [];
       let owed = regular.arrearsOutMinor - older;
       let paidLater = 0;
 
@@ -124,8 +124,11 @@ it(
         paidLater += later;
 
         const today = { ...randomInput(first.frequency), arrearsInMinor: first.arrearsInMinor };
-        const correction = calculateCorrection({ payslips, arrearsOwedMinor: owed }, again(today));
-        payslips.push(correction);
+        const correct = () =>
+          calculateCorrection({ regular, corrections, arrearsOwedMinor: owed }, again(today));
+        const correction = correct();
+        corrections.push(correction);
+        const payslips = [regular, ...corrections];
         if (correction.arrearsOutMinor > owed) seen.addedToArrears += 1;
         if (correction.arrearsOutMinor < owed) seen.cleared += 1;
         if (correction.netMinor > 0 && collected(correction) < 0) seen.paidBack += 1;
@@ -143,8 +146,7 @@ it(
         const received = payslips.reduce((total, { netMinor }) => total + netMinor, 0) - paidLater;
         expect(received - older - owed).toBe(position(calculatePayslip(today)));
 
-        const repeated = calculateCorrection({ payslips, arrearsOwedMinor: owed }, again(today));
-        expect(repeated).toMatchObject({ netMinor: 0, arrearsOutMinor: owed, lines: [] });
+        expect(correct()).toMatchObject({ netMinor: 0, arrearsOutMinor: owed, lines: [] });
       }
     }
     expect(Math.min(...Object.values(seen))).toBeGreaterThan(50);

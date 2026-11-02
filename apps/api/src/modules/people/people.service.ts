@@ -248,6 +248,19 @@ export class PeopleService {
     return [...team];
   }
 
+  /** The days on which someone works here. Does not check who is asking. */
+  async employment(
+    companyId: string,
+    employeeId: string,
+    db: Db = this.prisma.client,
+  ): Promise<DayRange> {
+    const { startDate, endDate } = await db.employee.findUniqueOrThrow({
+      where: { companyId_id: { companyId, id: employeeId } },
+      select: { startDate: true, endDate: true },
+    });
+    return { from: toDay(startDate), to: endDate && toDay(endDate) };
+  }
+
   /** For other modules that show who something is about. Everyone may know these. */
   async names(
     companyId: string,

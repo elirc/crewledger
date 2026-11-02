@@ -59,6 +59,7 @@ model Employee {
   approvals     ApprovalRequest[]
   documents     Document[]
   leaveAccounts LeaveAccount[]
+  leaveRequests LeaveRequest[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])

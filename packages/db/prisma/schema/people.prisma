@@ -62,6 +62,7 @@ model Employee {
   leaveAccounts LeaveAccount[]
   leaveRequests LeaveRequest[]
   paySchedules  PayScheduleAssignment[]
+  timesheets    Timesheet[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])

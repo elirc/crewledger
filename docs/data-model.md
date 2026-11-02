@@ -140,6 +140,7 @@ erDiagram
   employees ||--o| users : "signs in as"
   users ||--o{ user_roles : holds
   employees ||--o{ timesheets : submits
+  timesheets ||--o{ timesheet_entries : "is made of"
   employees ||--o{ leave_requests : asks
   employees ||--o{ leave_ledger : "earns and uses"
   approval_requests ||--|{ approval_steps : "passes through"
@@ -150,6 +151,18 @@ erDiagram
   employees ||--o{ payslips : receives
   benefit_plans ||--o{ benefit_enrolments : "is chosen in"
 ```
+
+### Timesheets
+
+A timesheet is one week of one person, on the days in `[week_start, week_end)`. It keeps these days
+itself, because a company can change the day on which its weeks start, and that setting has no date.
+Weeks that exist stay as they are. A new one is cut off where a neighbour begins or ends, so the
+first week after such a change can be shorter than seven days. An exclusion constraint makes sure
+that no day of a person is in two weeks.
+
+A week is approved or rejected as a whole, and an approved one does not change any more. The week
+remembers which approval request it waits for, because `approval.completed` can arrive again after
+the week was recalled and submitted a second time.
 
 ### Leave balances
 

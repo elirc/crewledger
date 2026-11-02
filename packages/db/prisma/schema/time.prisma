@@ -1,0 +1,58 @@
+enum TimesheetStatus {
+  draft
+  submitted
+  approved
+  rejected
+
+  @@map("timesheet_status")
+}
+
+enum TimeEntryKind {
+  work
+  /// Work on a day off, which is paid at its own rate.
+  rest_day
+
+  @@map("time_entry_kind")
+}
+
+/// One week of one person, on the days in [week_start, week_end). The week keeps its days when
+/// the company chooses another day for its weeks to start, so it can have fewer than seven.
+model Timesheet {
+  id                String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId         String          @map("company_id") @db.Uuid
+  employeeId        String          @map("employee_id") @db.Uuid
+  weekStart         DateTime        @map("week_start") @db.Date
+  weekEnd           DateTime        @map("week_end") @db.Date
+  status            TimesheetStatus @default(draft)
+  submittedAt       DateTime?       @map("submitted_at") @db.Timestamptz(3)
+  /// When it was approved or rejected.
+  decidedAt         DateTime?       @map("decided_at") @db.Timestamptz(3)
+  /// The request that decides about it. An answer to an earlier one does not count.
+  approvalRequestId String?         @map("approval_request_id") @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee        Employee         @relation(fields: [companyId, employeeId], references: [companyId, id])
+  approvalRequest ApprovalRequest? @relation(fields: [companyId, approvalRequestId], references: [companyId, id], onDelete: Restrict)
+  entries         TimesheetEntry[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, employeeId, weekStart])
+  @@index([companyId, weekStart(sort: Desc), id(sort: Desc)])
+  @@map("timesheets")
+}
+
+/// Time on one day. A day can have several, with a note each.
+model TimesheetEntry {
+  id          String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId   String        @map("company_id") @db.Uuid
+  timesheetId String        @map("timesheet_id") @db.Uuid
+  day         DateTime      @db.Date
+  minutes     Int           @db.SmallInt
+  kind        TimeEntryKind
+  note        String?
+
+  timesheet Timesheet @relation(fields: [companyId, timesheetId], references: [companyId, id])
+
+  @@index([companyId, timesheetId, day])
+  @@map("timesheet_entries")
+}

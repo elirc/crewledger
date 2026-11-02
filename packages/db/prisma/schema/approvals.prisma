@@ -63,9 +63,10 @@ model ApprovalRequest {
   createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   completedAt     DateTime?             @map("completed_at") @db.Timestamptz(3)
 
-  requester User           @relation(fields: [companyId, requestedBy], references: [companyId, id])
-  about     Employee?      @relation(fields: [companyId, aboutEmployeeId], references: [companyId, id], onDelete: Restrict)
-  steps     ApprovalStep[]
+  requester  User           @relation(fields: [companyId, requestedBy], references: [companyId, id])
+  about      Employee?      @relation(fields: [companyId, aboutEmployeeId], references: [companyId, id], onDelete: Restrict)
+  steps      ApprovalStep[]
+  timesheets Timesheet[]
 
   @@unique([companyId, id])
   @@index([companyId, requestedBy, id])

@@ -27,6 +27,15 @@ enum LeaveEntryKind {
   @@map("leave_entry_kind")
 }
 
+enum LeaveRequestStatus {
+  pending
+  approved
+  rejected
+  cancelled
+
+  @@map("leave_request_status")
+}
+
 model LeaveType {
   id        String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   companyId String         @map("company_id") @db.Uuid
@@ -39,6 +48,7 @@ model LeaveType {
   company  Company        @relation(fields: [companyId], references: [id])
   policy   LeavePolicy?
   accounts LeaveAccount[]
+  requests LeaveRequest[]
 
   @@unique([companyId, id])
   @@unique([companyId, code])
@@ -92,15 +102,46 @@ model LeaveEntry {
   /// The first day of the month that was earned, or of the year that begins. Only for entries
   /// that the system makes on its own, and the reason it cannot make them twice.
   month     DateTime?      @db.Date
+  /// For holds, uses and releases.
+  requestId String?        @map("request_id") @db.Uuid
   reason    String?
   createdBy String?        @map("created_by") @db.Uuid
   createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  account LeaveAccount @relation(fields: [companyId, accountId], references: [companyId, id])
-  author  User?        @relation(fields: [companyId, createdBy], references: [companyId, id], onDelete: Restrict)
+  account LeaveAccount  @relation(fields: [companyId, accountId], references: [companyId, id])
+  request LeaveRequest? @relation(fields: [companyId, requestId], references: [companyId, id], onDelete: Restrict)
+  author  User?         @relation(fields: [companyId, createdBy], references: [companyId, id], onDelete: Restrict)
 
   @@unique([accountId, kind, month])
+  @@index([companyId, requestId])
   @@map("leave_ledger")
+}
+
+/// Whole days off, from `first_day` up to but not including `end_day`.
+model LeaveRequest {
+  id              String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId       String             @map("company_id") @db.Uuid
+  employeeId      String             @map("employee_id") @db.Uuid
+  typeId          String             @map("type_id") @db.Uuid
+  firstDay        DateTime           @map("first_day") @db.Date
+  endDay          DateTime           @map("end_day") @db.Date
+  /// The working time in it, without public holidays. While it is pending or approved, its
+  /// entries in the ledger add up to minus this, and otherwise to zero.
+  minutes         Int
+  /// Can say something about someone's health or family. Reading it needs `leave.read`.
+  note            String             @default("")
+  status          LeaveRequestStatus @default(pending)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When it was approved, rejected or cancelled, whichever came last.
+  statusChangedAt DateTime?          @map("status_changed_at") @db.Timestamptz(3)
+
+  employee Employee     @relation(fields: [companyId, employeeId], references: [companyId, id])
+  type     LeaveType    @relation(fields: [companyId, typeId], references: [companyId, id])
+  entries  LeaveEntry[]
+
+  @@unique([companyId, id])
+  @@index([companyId, employeeId, firstDay])
+  @@map("leave_requests")
 }
 
 /// The months a company has had. A month without a row is still to be done.

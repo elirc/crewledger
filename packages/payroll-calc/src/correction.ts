@@ -4,7 +4,7 @@ import { assertCount, total, type Line, type LineKind, type Payslip } from './pa
 export interface AlreadyPaid {
   /** The payslip of the regular run, or null for someone whom that run missed. */
   readonly regular: Payslip | null;
-  /** Every earlier correction of the period. */
+  /** Every earlier correction of the period, oldest first. */
   readonly corrections: readonly Payslip[];
   /**
    * What the employee still owes today of the arrears that this period added. Arrears from
@@ -28,9 +28,11 @@ export function calculateCorrection(paid: AlreadyPaid, recalculated: Payslip): P
     throw new RangeError('the recalculation must start from the arrears that were collected');
   }
   assertCount('arrearsOwedMinor', arrearsOwedMinor);
-  const added = payslips.reduce((sum, payslip) => sum + addedArrears(payslip), collected);
-  if (arrearsOwedMinor > added) {
-    throw new RangeError('arrearsOwedMinor is more than this period added');
+  // Later payslips can only collect some of what the last payslip of this period left owing.
+  const leftOwing =
+    corrections.at(-1)?.arrearsOutMinor ?? (regular ? addedArrears(regular) + collected : 0);
+  if (arrearsOwedMinor > leftOwing) {
+    throw new RangeError('arrearsOwedMinor is more than this period left owing');
   }
 
   // Net pay alone does not say what is due. Someone whose deductions did not fit was paid

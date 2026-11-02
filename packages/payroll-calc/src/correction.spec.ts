@@ -108,6 +108,16 @@ describe('a correction with a negative total', () => {
     expect(collected).toMatchObject({ grossMinor: 250_00, netMinor: 159_87, arrearsOutMinor: 0 });
     expect(collected.lines.map(({ code }) => code)).not.toContain('ARREARS');
   });
+
+  it('leaves no more owing than the last correction said', () => {
+    // 100.00 of the 159.87 was collected before a second correction that changed nothing.
+    const unchanged = correct([at(57_000_00), lowered], at(54_000_00), 59_87);
+    expect(unchanged).toMatchObject({ netMinor: 0, arrearsOutMinor: 59_87, lines: [] });
+
+    const paid = [at(57_000_00), lowered, unchanged];
+    expect(correct(paid, at(57_000_00), 59_87).netMinor).toBe(100_00);
+    expect(() => correct(paid, at(57_000_00), 59_88)).toThrow(/more than this period left owing/);
+  });
 });
 
 describe('a correction of a period that added arrears', () => {
@@ -160,7 +170,7 @@ describe('a correction of a period that added arrears', () => {
   });
 
   it('refuses more arrears than the period added', () => {
-    expect(() => correct([paid], shouldBe, 25_24)).toThrow(/more than this period added/);
+    expect(() => correct([paid], shouldBe, 25_24)).toThrow(/more than this period left owing/);
     expect(() => correct([paid], shouldBe, -1)).toThrow(RangeError);
   });
 
@@ -200,7 +210,9 @@ describe('a correction for someone who also owes for other periods', () => {
   });
 
   it('refuses everything that is owed in place of what this period added', () => {
-    expect(() => correct([paid], oneDay(72_000_00, 124_77), 135_23)).toThrow(/this period added/);
+    expect(() => correct([paid], oneDay(72_000_00, 124_77), 135_23)).toThrow(
+      /this period left owing/,
+    );
   });
 
   it('refuses a recalculation that starts from anything but what was collected', () => {

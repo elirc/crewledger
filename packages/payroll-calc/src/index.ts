@@ -12,4 +12,5 @@ export {
   type SalariedSegment,
   type Segment,
 } from './payslip';
+export { payDayOf, periodsFrom, type Period } from './periods';
 export * from './rules';

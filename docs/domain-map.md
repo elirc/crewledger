@@ -7,12 +7,12 @@ One folder per domain in `apps/api/src/modules`. Owners are listed in [team](tea
 | Identity | `identity` | users, user_roles, sessions, sso_connections | `IdentityService` |
 | Companies | `companies` | companies, company_settings, holiday_calendars, public_holidays, holiday_calendar_choices | `CompaniesService`, `CalendarService` |
 | Org structure | `org` | departments, positions, hr_partner_departments | `OrgService` |
-| Employee records | `people` | employees, job_assignments, manager_assignments, compensation_records, compensation_changes, bank_accounts | `PeopleService`, `CompensationService` |
+| Employee records | `people` | employees, job_assignments, manager_assignments, compensation_records, compensation_changes, bank_accounts | `PeopleService`, `CompensationService`, `changeHistory` |
 | Lifecycle | `lifecycle` | checklist_templates, checklists, checklist_tasks, documents | HTTP only |
 | Time | `time` | timesheets, timesheet_entries, overtime_policies | `TimeService` |
 | Time off | `leave` | leave_types, leave_policies, leave_accounts, leave_requests, leave_ledger, leave_accrual_runs | `LeaveService` |
 | Approvals | `approvals` | approval_policies, approval_requests, approval_steps, approval_delegations | `ApprovalsService` |
-| Payroll | `payroll` | pay_schedules, pay_periods, payroll_runs, payroll_run_batches, pay_details, payslips, payments, bank_files, arrears | `PayrollService` |
+| Payroll | `payroll` | pay_schedules, pay_periods, pay_schedule_assignments, payroll_runs, payroll_run_batches, pay_details, payslips, payments, bank_files, arrears | `PayrollService` |
 | Benefits | `benefits` | benefit_plans, enrolment_windows, benefit_enrolments | `BenefitsService` |
 | Reporting | `reporting` | report_exports, payroll_cost_monthly | `ReportingService` |
 | Audit | `audit` | audit_log | `AuditService` |
@@ -73,6 +73,8 @@ flowchart BT
   benefits --> people
   lifecycle --> people
   lifecycle --> audit
+  payroll --> companies
+  payroll --> audit
   payroll --> people
   payroll --> time
   payroll --> leave

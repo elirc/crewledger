@@ -14,6 +14,7 @@
     { "path": "../../packages/db" },
     { "path": "../../packages/dates" },
     { "path": "../../packages/money" },
+    { "path": "../../packages/payroll-calc" },
     { "path": "../../packages/permissions" }
   ]
 }

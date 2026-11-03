@@ -1,0 +1,56 @@
+import { z } from 'zod';
+import { daySchema, idSchema } from './common';
+
+export const payFrequencySchema = z.enum(['monthly', 'fortnightly']);
+export type PayFrequency = z.infer<typeof payFrequencySchema>;
+
+const changeable = {
+  name: z.string().trim().min(1, 'Enter a name').max(60, 'Use at most 60 characters'),
+  /**
+   * Days from the last day of a period to the day it is paid. 0 is the last day itself, and
+   * below zero is before the period is over. On a weekend people are paid on the Friday before.
+   */
+  payDayOffset: z.number().int().min(-10).max(31),
+};
+
+export const createPayScheduleSchema = z
+  .strictObject({
+    ...changeable,
+    /** Cannot be changed later, and neither can the first day. */
+    frequency: payFrequencySchema,
+    /** The first day of the first period. All later periods follow from it. */
+    firstDay: daySchema,
+  })
+  .refine(({ frequency, firstDay }) => frequency !== 'monthly' || Number(firstDay.slice(8)) <= 28, {
+    path: ['firstDay'],
+    message: 'Choose a day up to the 28th, because every month has those',
+  });
+export type CreatePaySchedule = z.infer<typeof createPayScheduleSchema>;
+
+/** A new pay day counts for the periods that have not started yet. */
+export const updatePayScheduleSchema = z.strictObject(changeable);
+export type UpdatePaySchedule = z.infer<typeof updatePayScheduleSchema>;
+
+export const payScheduleSchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  frequency: payFrequencySchema,
+  firstDay: z.string(),
+  payDayOffset: z.number().int(),
+});
+export type PayScheduleDetails = z.infer<typeof payScheduleSchema>;
+
+/** Finds the periods that have at least one day in [from, to). */
+export const payPeriodQuerySchema = z
+  .strictObject({ from: daySchema, to: daySchema })
+  .refine(({ from, to }) => from < to, { path: ['to'], message: 'Choose a day after the start' });
+export type PayPeriodQuery = z.infer<typeof payPeriodQuerySchema>;
+
+export const payPeriodSchema = z.object({
+  id: idSchema,
+  startDate: z.string(),
+  /** The first day of the next period. */
+  endDate: z.string(),
+  payDate: z.string(),
+});
+export type PayPeriodDetails = z.infer<typeof payPeriodSchema>;

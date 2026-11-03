@@ -6,4 +6,5 @@ export * from './identity';
 export * from './leave';
 export * from './lifecycle';
 export * from './org';
+export * from './payroll';
 export * from './people';

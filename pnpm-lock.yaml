@@ -65,6 +65,9 @@ importers:
       '@crewledger/money':
         specifier: workspace:*
         version: link:../../packages/money
+      '@crewledger/payroll-calc':
+        specifier: workspace:*
+        version: link:../../packages/payroll-calc
       '@crewledger/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
@@ -208,6 +211,9 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
+      '@crewledger/payroll-calc':
+        specifier: workspace:*
+        version: link:../payroll-calc
       '@types/pg':
         specifier: ^8.15.0
         version: 8.23.1

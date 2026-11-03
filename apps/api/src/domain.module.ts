@@ -7,6 +7,7 @@ import { IntegrationsModule } from './modules/integrations';
 import { LeaveModule } from './modules/leave';
 import { LifecycleModule } from './modules/lifecycle';
 import { OrgModule } from './modules/org';
+import { PayrollModule } from './modules/payroll';
 import { PeopleModule } from './modules/people';
 
 /** Every domain module, in one place. The API and the worker both load it. */
@@ -20,6 +21,7 @@ import { PeopleModule } from './modules/people';
     LeaveModule,
     LifecycleModule,
     OrgModule,
+    PayrollModule,
     PeopleModule,
   ],
 })

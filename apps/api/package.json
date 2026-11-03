@@ -16,6 +16,7 @@
     "@crewledger/dates": "workspace:*",
     "@crewledger/db": "workspace:*",
     "@crewledger/money": "workspace:*",
+    "@crewledger/payroll-calc": "workspace:*",
     "@crewledger/permissions": "workspace:*",
     "bullmq": "^6.9.1",
     "cookie-parser": "^1.4.7",

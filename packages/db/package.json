@@ -17,6 +17,7 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@crewledger/payroll-calc": "workspace:*",
     "@types/pg": "^8.15.0",
     "prisma": "7.10.1"
   }

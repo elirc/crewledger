@@ -98,6 +98,10 @@ For someone who is leaving, a change without an end gets the end date as its `ef
 same as one that was only meant until then. `ends_with_employment` keeps the two apart, because
 only the first goes on when the person stays after all.
 
+The dated tables of payroll go on after the employment. Payroll always reads them together with
+the last day, so nothing has to be closed when someone leaves, or come back when they stay. They
+have no `ends_with_employment`.
+
 `superseded_at` is the only column that is ever updated, and only once. Nothing else is
 overwritten, so we can answer two different questions:
 
@@ -140,6 +144,7 @@ erDiagram
   employees ||--o{ leave_ledger : "earns and uses"
   approval_requests ||--|{ approval_steps : "passes through"
   pay_schedules ||--o{ pay_periods : "is split into"
+  employees ||--o{ pay_schedule_assignments : "is paid by over time"
   pay_periods ||--o{ payroll_runs : "is paid by"
   payroll_runs ||--o{ payslips : issues
   employees ||--o{ payslips : receives
@@ -170,6 +175,23 @@ in full, also above the limit.
 
 Entries are not corrected when somebody's hours or last day change afterwards. HR does that with
 an `adjustment`, which has a reason and a name.
+
+### Pay schedules and periods
+
+A `pay_schedules` row says how often people are paid, on which day the first period starts, and
+how many days after the last day of a period they get their money. A pay day on a weekend moves
+to the Friday before. Public holidays do not move it.
+
+`pay_periods` follow from the schedule. A job adds them a year ahead, each one starting where the
+last one ends. The database refuses two periods of a schedule that share a day. It cannot see a
+day that is left out, so nothing but the job and the creation of a schedule may add periods. A
+new pay day counts for the periods that have not started yet.
+
+`pay_schedule_assignments` says which schedule pays someone, with the same dates as the tables
+about [facts that change](#effective-dating). It can change in the middle of a period. Each
+schedule then pays the days on which someone was on it, so a run has to look at the days of the
+assignment as well as at those of the employment. Days whose pay day has come cannot go to
+another schedule, because they would be paid twice.
 
 ### Payslips
 

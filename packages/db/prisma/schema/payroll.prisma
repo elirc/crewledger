@@ -1,0 +1,64 @@
+enum PayFrequency {
+  monthly
+  fortnightly
+
+  @@map("pay_frequency")
+}
+
+/// How often a group of people is paid, and when its periods begin.
+model PaySchedule {
+  id           String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId    String       @map("company_id") @db.Uuid
+  name         String
+  /// Like the first day, it cannot be changed. The periods that people were paid for follow from it.
+  frequency    PayFrequency
+  /// The first day of the first period.
+  firstDay     DateTime     @map("first_day") @db.Date
+  /// Days from the last day of a period to its pay day. Below zero is before the period is over.
+  payDayOffset Int          @map("pay_day_offset") @db.SmallInt
+
+  company     Company                 @relation(fields: [companyId], references: [id])
+  periods     PayPeriod[]
+  assignments PayScheduleAssignment[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("pay_schedules")
+}
+
+/// The days that are paid together. A job adds them a year ahead, without gaps.
+model PayPeriod {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  scheduleId String   @map("schedule_id") @db.Uuid
+  startDate  DateTime @map("start_date") @db.Date
+  /// The first day of the next period.
+  endDate    DateTime @map("end_date") @db.Date
+  payDate    DateTime @map("pay_date") @db.Date
+
+  schedule PaySchedule @relation(fields: [companyId, scheduleId], references: [companyId, id])
+
+  @@unique([companyId, id])
+  @@unique([companyId, scheduleId, startDate])
+  @@map("pay_periods")
+}
+
+/// Which schedule pays someone, over time. The rows go on after the employment, see "Changing
+/// history" in docs/data-model.md.
+model PayScheduleAssignment {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  employeeId    String    @map("employee_id") @db.Uuid
+  scheduleId    String    @map("schedule_id") @db.Uuid
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  recordedAt    DateTime  @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  recordedBy    String?   @map("recorded_by") @db.Uuid
+  supersededAt  DateTime? @map("superseded_at") @db.Timestamptz(3)
+
+  employee Employee    @relation(fields: [companyId, employeeId], references: [companyId, id])
+  schedule PaySchedule @relation(fields: [companyId, scheduleId], references: [companyId, id])
+
+  @@index([companyId, scheduleId, effectiveFrom])
+  @@map("pay_schedule_assignments")
+}

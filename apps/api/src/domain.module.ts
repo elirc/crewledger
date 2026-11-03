@@ -9,6 +9,7 @@ import { LifecycleModule } from './modules/lifecycle';
 import { OrgModule } from './modules/org';
 import { PayrollModule } from './modules/payroll';
 import { PeopleModule } from './modules/people';
+import { TimeModule } from './modules/time';
 
 /** Every domain module, in one place. The API and the worker both load it. */
 @Module({
@@ -23,6 +24,7 @@ import { PeopleModule } from './modules/people';
     OrgModule,
     PayrollModule,
     PeopleModule,
+    TimeModule,
   ],
 })
 export class DomainModule {}

@@ -47,6 +47,8 @@ export interface DomainEvents {
   'leave.approved': { requestId: string; employeeId: string; from: Day; to: Day };
   /** Only for leave that was approved before. A request that was still waiting says nothing. */
   'leave.cancelled': { requestId: string; employeeId: string; from: Day; to: Day };
+  /** The hours on these days can be paid from now on. */
+  'timesheet.approved': { timesheetId: string; employeeId: string; from: Day; to: Day };
   /** Also when an HR partner gets more departments, because that shows them more salaries. */
   'user.role_granted': {
     userId: string;

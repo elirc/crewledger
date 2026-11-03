@@ -7,10 +7,11 @@ import type {
   HolidayCalendarList,
   HolidayCalendarSummary,
 } from '@crewledger/contracts';
-import { toDate, toDay, type Day } from '@crewledger/dates';
-import type { Db, Prisma } from '@crewledger/db';
+import { addDays, toDate, toDay, type Day } from '@crewledger/dates';
+import { Prisma, type Db } from '@crewledger/db';
 import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
+import { Outbox } from '../../platform/events';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { AuditService } from '../audit';
@@ -26,6 +27,18 @@ const visibleTo = (companyId: string): Prisma.HolidayCalendarWhereInput => ({
   OR: [{ companyId: null }, { companyId }],
 });
 
+/** The calendar a company uses from `first_day` until `next_day`, which is null for the last. */
+const inUse = (companyId: string) => Prisma.sql`(
+  SELECT choice.first_day, choice.next_day, c.id AS calendar_id
+  FROM (
+    SELECT calendar_id, effective_from AS first_day,
+      lead(effective_from) OVER (ORDER BY effective_from) AS next_day
+    FROM holiday_calendar_choices WHERE company_id = ${companyId}::uuid
+  ) AS choice
+  JOIN holiday_calendars c ON c.id = choice.calendar_id
+    AND (c.company_id IS NULL OR c.company_id = ${companyId}::uuid)
+)`;
+
 @Injectable()
 export class CalendarService {
   constructor(
@@ -33,6 +46,7 @@ export class CalendarService {
     private readonly access: AccessService,
     private readonly companies: CompaniesService,
     private readonly audit: AuditService,
+    private readonly outbox: Outbox,
   ) {}
 
   /**
@@ -40,7 +54,7 @@ export class CalendarService {
    * day. For other modules. Weekends are not left out, so ask `isWorkingDay` if that matters.
    *
    * The list is empty for a company without a calendar, and also for a year that nobody has
-   * filled in yet. The two look the same from here.
+   * filled in yet. Ask `emptyYears` to tell the two apart.
    */
   async holidaysBetween(
     companyId: string,
@@ -50,17 +64,40 @@ export class CalendarService {
   ): Promise<Holiday[]> {
     return db.$queryRaw<Holiday[]>`
       SELECT h.day::text AS day, h.name
-      FROM (
-        SELECT calendar_id, effective_from AS first_day,
-          lead(effective_from) OVER (ORDER BY effective_from) AS next_day
-        FROM holiday_calendar_choices WHERE company_id = ${companyId}::uuid
-      ) AS choice
-      JOIN holiday_calendars c ON c.id = choice.calendar_id
-        AND (c.company_id IS NULL OR c.company_id = ${companyId}::uuid)
-      JOIN public_holidays h ON h.calendar_id = c.id
+      FROM ${inUse(companyId)} AS choice
+      JOIN public_holidays h ON h.calendar_id = choice.calendar_id
         AND h.day >= choice.first_day AND (choice.next_day IS NULL OR h.day < choice.next_day)
       WHERE h.day >= ${from}::date AND h.day < ${to}::date
       ORDER BY h.day`;
+  }
+
+  /**
+   * The years of [from, to) for which the calendar in use has no holiday at all, so nobody has
+   * filled them in yet. Nothing that depends on them can be counted.
+   */
+  async emptyYears(
+    companyId: string,
+    from: Day,
+    to: Day,
+    db: Db = this.prisma.client,
+  ): Promise<number[]> {
+    const rows = await db.$queryRaw<{ year: number }[]>`
+      SELECT DISTINCT y.year
+      FROM ${inUse(companyId)} AS choice
+      CROSS JOIN generate_series(
+        extract(year FROM ${from}::date)::int, extract(year FROM ${to}::date - 1)::int
+      ) AS y (year)
+      CROSS JOIN LATERAL (
+        SELECT daterange(make_date(y.year, 1, 1), make_date(y.year + 1, 1, 1)) AS days
+      ) AS whole
+      WHERE daterange(choice.first_day, choice.next_day)
+          && (whole.days * daterange(${from}::date, ${to}::date))
+        AND NOT EXISTS (
+          SELECT 1 FROM public_holidays h
+          WHERE h.calendar_id = choice.calendar_id AND h.day <@ whole.days
+        )
+      ORDER BY y.year`;
+    return rows.map(({ year }) => year);
   }
 
   async list(actor: UserActor, from: Day, to: Day): Promise<Holiday[]> {
@@ -105,6 +142,7 @@ export class CalendarService {
         from,
         replaced,
       });
+      await this.outbox.publish(tx, companyId, 'holidays.changed', { from, to: null });
       return this.choices(tx, companyId);
     });
   }
@@ -176,6 +214,7 @@ export class CalendarService {
         calendarTarget(actor.companyId, calendarId),
         { day, name },
       );
+      await this.announce(tx, actor.companyId, day);
       return { day, name };
     });
   }
@@ -196,6 +235,15 @@ export class CalendarService {
         calendarTarget(actor.companyId, calendarId),
         { day, name },
       );
+      await this.announce(tx, actor.companyId, day);
+    });
+  }
+
+  /** Also for a calendar that the company does not use. Whoever listens then finds no change. */
+  private announce(tx: Db, companyId: string, day: Day): Promise<void> {
+    return this.outbox.publish(tx, companyId, 'holidays.changed', {
+      from: day,
+      to: addDays(day, 1),
     });
   }
 

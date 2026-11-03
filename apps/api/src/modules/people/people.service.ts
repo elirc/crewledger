@@ -8,22 +8,28 @@ import type {
   EmployeeSummary,
   EmploymentStatus,
 } from '@crewledger/contracts';
-import { toDate, toDay, type Day } from '@crewledger/dates';
-import { Prisma, type Employee } from '@crewledger/db';
+import { intersect, toDate, toDay, type Day, type DayRange } from '@crewledger/dates';
+import { Prisma, type Db, type Employee } from '@crewledger/db';
 import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
-import { describingDay, employedOn } from '../../platform/history';
+import { describingDay, employedOn, inForceOn } from '../../platform/history';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { AuditService } from '../audit';
 import { OrgService } from '../org';
-import type { JobFact } from './dated-change';
+import { daysOf, type JobFact } from './dated-change';
 
 interface Placement {
   employeeId: string;
   departmentId: string;
   positionId: string;
   managerId: string | null;
+}
+
+/** Days on which someone has the same hours. */
+export interface JobHours extends DayRange {
+  employeeId: string;
+  weeklyMinutes: number;
 }
 
 const summaryFields = {
@@ -170,6 +176,81 @@ export class PeopleService {
       orderBy: { effectiveFrom: 'asc' },
       select: { departmentId: true, positionId: true, employmentType: true, weeklyMinutes: true },
     });
+  }
+
+  /**
+   * The hours of people on the days in [from, to), oldest first. Days that are missing are days
+   * without a job. Does not check who is asking.
+   */
+  async hoursBetween(
+    companyId: string,
+    employeeIds: string[],
+    from: Day,
+    to: Day,
+    db: Db = this.prisma.client,
+  ): Promise<JobHours[]> {
+    const rows = await db.jobAssignment.findMany({
+      where: {
+        companyId,
+        employeeId: { in: employeeIds },
+        supersededAt: null,
+        effectiveFrom: { lt: toDate(to) },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gt: toDate(from) } }],
+      },
+      orderBy: { effectiveFrom: 'asc' },
+      select: {
+        employeeId: true,
+        weeklyMinutes: true,
+        effectiveFrom: true,
+        effectiveTo: true,
+        employee: { select: { startDate: true, endDate: true } },
+      },
+    });
+    return rows.flatMap(({ employee: { startDate, endDate }, ...job }) => {
+      const employment = { from: toDay(startDate), to: endDate && toDay(endDate) };
+      const employed = intersect(daysOf(job), employment);
+      const days = employed && intersect(employed, { from, to });
+      const { employeeId, weeklyMinutes } = job;
+      return days ? [{ employeeId, weeklyMinutes, ...days }] : [];
+    });
+  }
+
+  /**
+   * The people someone works with directly on a day: their manager, everyone else who reports
+   * to that manager, and everyone who reports to them.
+   */
+  async teamOf(companyId: string, employeeId: string, day: Day): Promise<string[]> {
+    const db = this.prisma.client;
+    const own = await db.managerAssignment.findFirst({
+      where: { companyId, employeeId, ...inForceOn(day) },
+      select: { managerId: true },
+    });
+    const managers = own ? [own.managerId] : [];
+    const reports = await db.managerAssignment.findMany({
+      where: {
+        companyId,
+        managerId: { in: [employeeId, ...managers] },
+        employee: employedOn(day),
+        ...inForceOn(day),
+      },
+      select: { employeeId: true },
+    });
+    const team = new Set([...managers, ...reports.map((row) => row.employeeId)]);
+    team.delete(employeeId);
+    return [...team];
+  }
+
+  /** For other modules that show who something is about. Everyone may know these. */
+  async names(
+    companyId: string,
+    employeeIds: string[],
+    db: Db = this.prisma.client,
+  ): Promise<Map<string, string>> {
+    const rows = await db.employee.findMany({
+      where: { companyId, id: { in: [...new Set(employeeIds)] } },
+      select: { id: true, firstName: true, lastName: true },
+    });
+    return new Map(rows.map(({ id, firstName, lastName }) => [id, `${firstName} ${lastName}`]));
   }
 
   /** The rows after the last one of the previous page, in the order of the list. */

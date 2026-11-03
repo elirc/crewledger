@@ -5,4 +5,4 @@ export {
   type PayTerms,
 } from './compensation.service';
 export { PeopleModule } from './people.module';
-export { PeopleService } from './people.service';
+export { PeopleService, type JobHours } from './people.service';

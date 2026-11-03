@@ -1,0 +1,123 @@
+import { BadRequestException } from '@nestjs/common';
+import type {
+  SaveTimesheet,
+  TimeEntry,
+  TimeEntryKind,
+  TimesheetQuery,
+  TimesheetStatus,
+} from '@crewledger/contracts';
+import { isDay, type Day } from '@crewledger/dates';
+
+const STATUSES: readonly TimesheetStatus[] = ['draft', 'submitted', 'approved', 'rejected'];
+const KINDS: readonly TimeEntryKind[] = ['work', 'rest_day'];
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const MINUTES_A_DAY = 24 * 60;
+/** More than anyone needs for a week, and not enough to keep us busy. */
+const MAX_ENTRIES = 100;
+const MAX_NOTE = 500;
+
+/** For `GET /timesheets`. */
+export function parseListQuery(query: unknown): TimesheetQuery {
+  const { page, pageSize, status, employeeId } = fieldsOf(query, 'The query', [
+    'page',
+    'pageSize',
+    'status',
+    'employeeId',
+  ]);
+  return {
+    page: page === undefined ? 1 : parseCount(page, 'page', 100_000),
+    pageSize: pageSize === undefined ? 25 : parseCount(pageSize, 'pageSize', 100),
+    status: status === undefined ? undefined : parseOneOf(STATUSES, status, 'status'),
+    employeeId: employeeId === undefined ? undefined : parseId(employeeId, 'employeeId'),
+  };
+}
+
+/** For everything below `/timesheets/:employeeId/:week`. */
+export function parseWeekParams(params: Record<string, unknown>): {
+  employeeId: string;
+  day: Day;
+} {
+  return {
+    employeeId: parseId(params.employeeId, 'The employee'),
+    day: parseDay(params.week, 'The week'),
+  };
+}
+
+/** For `PUT /timesheets/:employeeId/:week`. */
+export function parseSaveTimesheet(body: unknown): SaveTimesheet {
+  const { entries } = fieldsOf(body, 'The body', ['entries']);
+  if (!Array.isArray(entries)) refuse('entries must be a list');
+  if (entries.length > MAX_ENTRIES) refuse(`Use at most ${MAX_ENTRIES} entries for a week`);
+  const parsed = entries.map((entry, index) => parseEntry(entry, `Entry ${index + 1}`));
+
+  const minutesOn = new Map<Day, number>();
+  for (const { day, minutes } of parsed) {
+    const total = (minutesOn.get(day) ?? 0) + minutes;
+    if (total > MINUTES_A_DAY) refuse(`${day} has more than 24 hours`);
+    minutesOn.set(day, total);
+  }
+  return { entries: parsed };
+}
+
+function parseEntry(value: unknown, name: string): TimeEntry {
+  const { day, minutes, kind, note } = fieldsOf(value, name, ['day', 'minutes', 'kind', 'note']);
+  if (typeof minutes !== 'number' || !Number.isInteger(minutes)) {
+    refuse(`${name}: minutes must be a whole number`);
+  }
+  if (minutes < 1 || minutes > MINUTES_A_DAY) {
+    refuse(`${name}: minutes must be from 1 to ${MINUTES_A_DAY}`);
+  }
+  return {
+    day: parseDay(day, `${name}: day`),
+    minutes,
+    kind: parseOneOf(KINDS, kind, `${name}: kind`),
+    note: parseNote(note, name),
+  };
+}
+
+function parseNote(value: unknown, name: string): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') refuse(`${name}: note must be text`);
+  const note = value.trim();
+  if (note.length > MAX_NOTE) refuse(`${name}: use at most ${MAX_NOTE} characters in a note`);
+  return note === '' ? null : note;
+}
+
+/** In small letters, the way PostgreSQL writes them, because we compare IDs. */
+function parseId(value: unknown, name: string): string {
+  const id = typeof value === 'string' ? value.toLowerCase() : '';
+  if (!ID.test(id)) refuse(`${name} must be an ID`);
+  return id;
+}
+
+function parseDay(value: unknown, name: string): Day {
+  if (typeof value !== 'string' || !isDay(value)) refuse(`${name} must be a day as YYYY-MM-DD`);
+  if (value < '1900-01-01' || value >= '2100-01-01') refuse(`${name} is too far away`);
+  return value;
+}
+
+/** A number from a query string. */
+function parseCount(value: unknown, name: string, max: number): number {
+  const count = typeof value === 'string' && /^\d{1,6}$/.test(value) ? Number(value) : 0;
+  if (count < 1 || count > max) refuse(`${name} must be a whole number from 1 to ${max}`);
+  return count;
+}
+
+function parseOneOf<T extends string>(allowed: readonly T[], value: unknown, name: string): T {
+  const known = allowed.find((one) => one === value);
+  if (known === undefined) refuse(`${name} must be one of ${allowed.join(', ')}`);
+  return known;
+}
+
+function fieldsOf(value: unknown, name: string, known: string[]): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    refuse(`${name} must be an object`);
+  }
+  const unknownField = Object.keys(value).find((key) => !known.includes(key));
+  if (unknownField !== undefined) refuse(`${name} has an unknown field`);
+  return value as Record<string, unknown>;
+}
+
+function refuse(message: string): never {
+  throw new BadRequestException(message);
+}

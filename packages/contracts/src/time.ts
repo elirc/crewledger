@@ -1,0 +1,60 @@
+export type TimesheetStatus = 'draft' | 'submitted' | 'approved' | 'rejected';
+
+/** `rest_day` is for work on a day off, which is paid at its own rate. */
+export type TimeEntryKind = 'work' | 'rest_day';
+
+export interface TimeEntry {
+  /** YYYY-MM-DD. */
+  day: string;
+  minutes: number;
+  kind: TimeEntryKind;
+  note: string | null;
+}
+
+export interface TimesheetSummary {
+  id: string;
+  employee: { id: string; name: string };
+  /** The first day of the week. */
+  from: string;
+  /**
+   * The first day after the week. Do not add seven days yourself: a week can be shorter after
+   * the company has changed the day on which its weeks start.
+   */
+  to: string;
+  status: TimesheetStatus;
+  totalMinutes: number;
+  submittedAt: string | null;
+}
+
+/**
+ * One week of one person. In `/api/app/timesheets/:employeeId/:week` any day of the week will
+ * do, so `to` leads to the next week and the day before `from` to the previous one.
+ */
+export interface TimesheetDetails extends Omit<TimesheetSummary, 'id'> {
+  /** Null for a week in which nothing has been saved yet. */
+  id: string | null;
+  /** In the order of the days. */
+  entries: TimeEntry[];
+}
+
+/** Takes the place of everything that was in the week. Only drafts can be saved. */
+export interface SaveTimesheet {
+  entries: TimeEntry[];
+}
+
+export interface TimesheetQuery {
+  /** Counted from 1, which is also what you get without it. */
+  page: number;
+  /** 25 without it, 100 at most. */
+  pageSize: number;
+  status?: TimesheetStatus;
+  employeeId?: string;
+}
+
+/** The latest week first. */
+export interface TimesheetList {
+  data: TimesheetSummary[];
+  /** On all pages together. */
+  total: number;
+  page: number;
+}

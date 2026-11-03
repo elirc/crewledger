@@ -51,6 +51,8 @@ A cell says **whose** records the role may act on.
 - How many minutes a request costs needs `employee.read_private`, because they change when a last
   day or new hours are entered ahead of time. The balance moves with them, and that can be seen
   with `leave.read`.
+- Only the person fills in and submits their timesheet, and nobody can do it for them. Someone who
+  has to approve one can read it for as long as it waits for them, also without `timesheet.read`.
 - `pay_details.update` lets employees choose their pension rate. The levy category is set by a
   payroll admin.
 

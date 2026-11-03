@@ -64,6 +64,7 @@ flowchart BT
   approvals --> companies
   approvals --> audit
   people --> approvals
+  time --> companies
   time --> people
   time --> approvals
   leave --> companies

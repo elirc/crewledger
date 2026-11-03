@@ -11,6 +11,8 @@ import type { Db } from '@crewledger/db';
  */
 export interface DomainEvents {
   'company.created': { companyId: string };
+  /** The days on which other public holidays count for the company. Null means from then on. */
+  'holidays.changed': { from: Day; to: Day | null };
   'employee.hired': { employeeId: string };
   /** When the last day is recorded, which may be long before it or after it. */
   'employee.terminated': { employeeId: string };

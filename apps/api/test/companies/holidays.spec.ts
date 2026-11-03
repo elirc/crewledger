@@ -91,6 +91,17 @@ describe('public holidays', () => {
       expect(res.body.code).toBe('validation_failed');
     });
 
+    it('are not known for a year that nobody has filled in', async () => {
+      const unknown = (from: Day, to: Day) =>
+        t.app.get(CalendarService).emptyYears(company.id, from, to);
+      // Without a calendar there is nothing to fill in.
+      expect(await unknown('2025-01-01', '2028-01-01')).toEqual([]);
+      await use(company, await calendar(null, 'Norvale', ['2026-05-04']), '2026-03-01');
+      expect(await unknown('2025-01-01', '2028-01-01')).toEqual([2027]);
+      expect(await unknown('2026-06-01', '2027-01-01')).toEqual([]);
+      expect(await unknown('2026-06-01', '2027-01-02')).toEqual([2027]);
+    });
+
     it('are for people who are signed in', async () => {
       await t.http().get('/api/app/holidays').query(year).expect(401);
     });

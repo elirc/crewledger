@@ -37,7 +37,12 @@ const openSince = (moment: Date): VersionFilter => ({
 });
 
 /** A table with a row for each version of a fact, see "Effective dating" in docs/data-model.md. */
-interface DatedTable<Fact extends object> {
+export interface DatedTable<Fact extends object> {
+  /**
+   * For rows that go on after the employment. Whoever reads them has to look at the employment
+   * as well, and nothing has to happen to them when someone leaves or stays after all.
+   */
+  outlastsEmployment?: true;
   /** The current version of history unless you ask for others, oldest first. */
   rows(whose: Whose, which?: VersionFilter): Promise<Row<Fact>[]>;
   /** The columns that say something about the person, without the ones that say when. */
@@ -137,7 +142,7 @@ export function withinEmployment(employment: DayRange, days: DayRange): DayRange
  * "Changing history" in docs/data-model.md.
  *
  * Pass the days as someone asked for them. A change without an end is cut at the end of the
- * employment here, and we have to remember that it had none.
+ * employment here, unless the table outlasts it, and we have to remember that it had none.
  *
  * Returns false when it was like that already. Then nothing is written, so a request that is
  * sent twice does not cut history, or a pay period, into more pieces.
@@ -150,7 +155,8 @@ export async function changeHistory<Fact extends object>(
 ): Promise<boolean> {
   const { companyId, employeeId, fact, recordedBy } = change;
   const whose = { companyId, employeeId };
-  const days = withinEmployment(await lockEmployment(tx, whose), change.days);
+  const employed = withinEmployment(await lockEmployment(tx, whose), change.days);
+  const days = table.outlastsEmployment ? change.days : employed;
   const cut = (await table.rows(whose)).filter((row) => overlaps(daysOf(row), days));
   const same = cut.filter((row) => isDeepStrictEqual(table.fact(row), fact));
   const endsWithEmployment = change.days.to === null && days.to !== null;

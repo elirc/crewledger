@@ -54,3 +54,20 @@ export const payPeriodSchema = z.object({
   payDate: z.string(),
 });
 export type PayPeriodDetails = z.infer<typeof payPeriodSchema>;
+
+/** Counts from the first day until the next change, and replaces what was planned for later. */
+export const payScheduleChangeSchema = z.strictObject({
+  /** Null for someone who is not paid through Crewledger. */
+  scheduleId: idSchema.nullable(),
+  effectiveFrom: daySchema,
+});
+export type PayScheduleChange = z.infer<typeof payScheduleChangeSchema>;
+
+/** Goes on after the employment ends, but only days of the employment are paid. */
+export const payScheduleEntrySchema = z.object({
+  schedule: z.object({ id: idSchema, name: z.string() }),
+  effectiveFrom: z.string(),
+  /** The first day someone is not on it any more. */
+  effectiveTo: z.string().nullable(),
+});
+export type PayScheduleEntry = z.infer<typeof payScheduleEntrySchema>;

@@ -2,6 +2,7 @@ import { toDate, toDay, type Day } from '@crewledger/dates';
 import { addStandardLeaveTypes, type LeaveTypeCode } from '@crewledger/db';
 import { Clock } from '../../src/platform/clock';
 import type { TestApp } from '../app';
+import type { Person } from '../approvals/fernhill';
 
 /** Sets the clock. Needs `jest.restoreAllMocks()` after each test. */
 export const at = (t: TestApp, moment: string) =>
@@ -50,4 +51,40 @@ export async function ledgerOf(t: TestApp, employeeId: string): Promise<string[]
       [type.code ?? type.name, kind, minutes, ...(month ? ['for', toDay(month)] : [])].join(' '),
     )
     .sort();
+}
+
+/** Adds to a balance, in the name of someone from HR. */
+export async function give(
+  t: TestApp,
+  { client }: Person,
+  { employee }: Person,
+  type: string,
+  minutes: number,
+): Promise<void> {
+  await client
+    .post(`/api/app/employees/${employee.id}/leave-adjustments`)
+    .send({ typeId: type, minutes, reason: 'For a test' })
+    .expect(201);
+}
+
+/** Makes a calendar with these holidays, in use from a day on unless that is null. */
+export async function chooseCalendar(
+  t: TestApp,
+  companyId: string,
+  days: Day[],
+  from: Day | null = '2024-01-01',
+): Promise<string> {
+  const { id } = await t.prisma.holidayCalendar.create({
+    data: {
+      companyId,
+      name: 'Ours',
+      holidays: { create: days.map((day) => ({ day: toDate(day), name: `Day ${day}` })) },
+    },
+  });
+  if (from) {
+    await t.prisma.holidayCalendarChoice.create({
+      data: { companyId, calendarId: id, effectiveFrom: toDate(from) },
+    });
+  }
+  return id;
 }

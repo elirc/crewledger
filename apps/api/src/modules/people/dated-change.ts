@@ -40,7 +40,8 @@ const openSince = (moment: Date): VersionFilter => ({
 export interface DatedTable<Fact extends object> {
   /**
    * For rows that go on after the employment. Whoever reads them has to look at the employment
-   * as well, and nothing has to happen to them when someone leaves or stays after all.
+   * as well, and nothing has to happen to them when someone leaves or stays after all. Whoever
+   * changes them has to check the days before, with `withinEmployment`.
    */
   outlastsEmployment?: true;
   /** The current version of history unless you ask for others, oldest first. */
@@ -155,8 +156,8 @@ export async function changeHistory<Fact extends object>(
 ): Promise<boolean> {
   const { companyId, employeeId, fact, recordedBy } = change;
   const whose = { companyId, employeeId };
-  const employed = withinEmployment(await lockEmployment(tx, whose), change.days);
-  const days = table.outlastsEmployment ? change.days : employed;
+  const employment = await lockEmployment(tx, whose);
+  const days = table.outlastsEmployment ? change.days : withinEmployment(employment, change.days);
   const cut = (await table.rows(whose)).filter((row) => overlaps(daysOf(row), days));
   const same = cut.filter((row) => isDeepStrictEqual(table.fact(row), fact));
   const endsWithEmployment = change.days.to === null && days.to !== null;

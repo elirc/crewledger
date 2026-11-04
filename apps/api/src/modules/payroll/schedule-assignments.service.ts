@@ -8,7 +8,14 @@ import { Clock } from '../../platform/clock';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { AuditService } from '../audit';
-import { changeHistory, datesOf, lockEmployment, type DatedTable, type Whose } from '../people';
+import {
+  changeHistory,
+  datesOf,
+  lockEmployment,
+  withinEmployment,
+  type DatedTable,
+  type Whose,
+} from '../people';
 import { findSchedule } from './pay-schedules.service';
 
 /** Which schedule pays someone, on which days. */
@@ -48,9 +55,10 @@ export class ScheduleAssignmentsService {
     await this.access.assert(actor, 'pay_schedule.update', employeeId);
     const { companyId, today, userId: recordedBy } = actor;
     const whose = { companyId, employeeId };
+    const days = { from: effectiveFrom, to: null };
     await this.prisma.transaction(async (tx) => {
-      // What we check here has to hold until the change is made.
-      await lockEmployment(tx, whose);
+      // The lock makes everything that we check here hold until the change is made.
+      withinEmployment(await lockEmployment(tx, whose), days);
       if (scheduleId !== null) {
         const { firstDay } = await findSchedule(tx, companyId, scheduleId);
         assertHasPeriods(toDay(firstDay), effectiveFrom);
@@ -58,7 +66,7 @@ export class ScheduleAssignmentsService {
       await assertNotPaidElsewhere(tx, whose, scheduleId, effectiveFrom, today);
       const changed = await changeHistory(tx, this.clock, assignments(tx), {
         ...whose,
-        days: { from: effectiveFrom, to: null },
+        days,
         fact: scheduleId === null ? null : { scheduleId },
         recordedBy,
       });

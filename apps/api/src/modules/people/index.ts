@@ -8,6 +8,7 @@ export {
   changeHistory,
   datesOf,
   lockEmployment,
+  withinEmployment,
   type DatedTable,
   type Whose,
 } from './dated-change';

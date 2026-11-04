@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema } from './common';
+import { daySchema, idSchema, pageQuerySchema, type Page } from './common';
 
 /** All the minutes of a leap year, so that a typo stops here. */
 const MAX_MINUTES = 366 * 24 * 60;
@@ -44,6 +44,8 @@ export const leaveBalanceSchema = z.object({
   type: leaveTypeSchema.omit({ policy: true }),
   /** Below zero when someone took more than they had. */
   minutes: z.number().int(),
+  /** Asked for and not decided yet. `minutes` is without it already. */
+  pendingMinutes: z.number().int(),
 });
 export type LeaveBalance = z.infer<typeof leaveBalanceSchema>;
 
@@ -64,3 +66,70 @@ export const adjustLeaveSchema = z.strictObject({
   reason: z.string().trim().min(1, 'Say why').max(500, 'Use at most 500 characters'),
 });
 export type AdjustLeave = z.infer<typeof adjustLeaveSchema>;
+
+const MAX_DAYS = 366;
+const DAY_MS = 86_400_000;
+const isRange = ({ from, to }: { from: string; to: string }) => from < to;
+const isShort = ({ from, to }: { from: string; to: string }) =>
+  Date.parse(to) - Date.parse(from) <= MAX_DAYS * DAY_MS;
+const notARange = { path: ['to'], message: 'Choose a day after the first one' };
+const tooLong = { path: ['to'], message: 'Choose at most a year' };
+
+export const createLeaveRequestSchema = z
+  .strictObject({
+    typeId: idSchema,
+    from: daySchema,
+    /** The first day back. */
+    to: daySchema,
+    /** Whoever decides can read it, and so can HR and payroll. */
+    note: z.string().trim().max(500, 'Use at most 500 characters').default(''),
+  })
+  .refine(isRange, notARange)
+  .refine(isShort, tooLong);
+export type CreateLeaveRequest = z.infer<typeof createLeaveRequestSchema>;
+
+/** What I asked for, and what everyone asked for whose leave I may see. */
+export const leaveRequestQuerySchema = z.strictObject({
+  ...pageQuerySchema.shape,
+  cursor: idSchema.optional(),
+  box: z.enum(['mine', 'team']),
+});
+export type LeaveRequestQuery = z.infer<typeof leaveRequestQuerySchema>;
+
+const employeeSchema = z.object({ id: idSchema, name: z.string() });
+
+export const leaveRequestSchema = z.object({
+  id: idSchema,
+  employee: employeeSchema,
+  type: leaveBalanceSchema.shape.type,
+  from: daySchema,
+  /** The first day back. */
+  to: daySchema,
+  /** The working time in it. Changes when a public holiday or someone's hours do. */
+  minutes: z.number().int(),
+  note: z.string(),
+  status: z.enum(['pending', 'approved', 'rejected', 'cancelled']),
+  requestedAt: z.iso.datetime(),
+  /** Only the person who asked can, and only until approved leave starts. */
+  canCancel: z.boolean(),
+});
+export type LeaveRequestDetails = z.infer<typeof leaveRequestSchema>;
+export type LeaveRequestPage = Page<LeaveRequestDetails>;
+
+/** The days in [from, to). */
+export const absenceQuerySchema = z
+  .strictObject({ from: daySchema, to: daySchema })
+  .refine(isRange, notARange)
+  .refine(isShort, tooLong);
+export type AbsenceQuery = z.infer<typeof absenceQuerySchema>;
+
+/** Approved leave of someone in my team, which can begin before the days I asked about. */
+export const absenceSchema = z.object({
+  employee: employeeSchema,
+  from: daySchema,
+  to: daySchema,
+  /** These two are left out for people who may only know that someone is away. */
+  type: leaveBalanceSchema.shape.type.optional(),
+  note: z.string().optional(),
+});
+export type Absence = z.infer<typeof absenceSchema>;

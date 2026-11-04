@@ -46,6 +46,7 @@ describe('leave balances', () => {
     expect(own.body.items[0]).toEqual({
       type: { id: annual, code: 'annual', name: 'Annual leave', paid: true },
       minutes: 2_520,
+      pendingMinutes: 0,
     });
     // Nothing of it is for Hana.
     const others = await f.hana.client.get(balances(f.hana)).expect(200);

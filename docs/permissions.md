@@ -43,6 +43,9 @@ A cell says **whose** records the role may act on.
   `employee.update`. The audit log says which fields changed, and not what was in them.
 - Everyone can see which types of leave there are and how much a year of each is. Changing them
   needs `leave_policy.update`. A company admin sets the rules and sees nobody's balance.
+- Everyone can see on which days the people they work with directly are away: their manager, the
+  others who report to that manager, and their own reports. Which kind of leave it is, and what
+  they wrote, needs `leave.read`. An approver sees both for as long as the request waits for them.
 - `pay_details.update` lets employees choose their pension rate. The levy category is set by a
   payroll admin.
 

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AdjustLeave, LeaveBalances } from '@crewledger/contracts';
-import type { Db } from '@crewledger/db';
+import type { Db, LeaveEntry } from '@crewledger/db';
 import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
@@ -8,6 +8,15 @@ import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { AuditService } from '../audit';
 import { typeFields } from './leave-types.service';
+
+export interface AccountKey {
+  companyId: string;
+  employeeId: string;
+  typeId: string;
+}
+
+type NewEntry = Pick<LeaveEntry, 'kind' | 'minutes'> &
+  Partial<Pick<LeaveEntry, 'requestId' | 'reason' | 'createdBy'>>;
 
 @Injectable()
 export class BalancesService {
@@ -38,9 +47,21 @@ export class BalancesService {
       where: { companyId, accountId: { in: accounts.map(({ id }) => id) } },
       _sum: { minutes: true },
     });
+    const waiting = await db.leaveRequest.groupBy({
+      by: ['typeId'],
+      where: { companyId, employeeId, status: 'pending' },
+      _sum: { minutes: true },
+    });
+    const pending = new Map(waiting.map((row) => [row.typeId, row._sum.minutes ?? 0]));
     const byAccount = new Map(sums.map((row) => [row.accountId, row._sum.minutes ?? 0]));
     const byType = new Map(accounts.map(({ id, typeId }) => [typeId, byAccount.get(id) ?? 0]));
-    return { items: types.map((type) => ({ type, minutes: byType.get(type.id) ?? 0 })) };
+    return {
+      items: types.map((type) => ({
+        type,
+        minutes: byType.get(type.id) ?? 0,
+        pendingMinutes: pending.get(type.id) ?? 0,
+      })),
+    };
   }
 
   /**
@@ -56,31 +77,40 @@ export class BalancesService {
     await this.prisma.transaction(async (tx) => {
       const known = await tx.leaveType.count({ where: { companyId, id: typeId } });
       if (known === 0) throw AppError.notFound('The leave type');
-      const { id: entryId } = await tx.leaveEntry.create({
-        data: {
-          companyId,
-          accountId: await this.open(tx, companyId, employeeId, typeId),
-          kind: 'adjustment',
-          minutes,
-          reason,
-          createdBy: userId,
-          createdAt: this.clock.now(),
-        },
-      });
+      const whose = { companyId, employeeId, typeId };
+      const entry = { kind: 'adjustment', minutes, reason, createdBy: userId } as const;
+      const entryId = await this.enter(tx, whose, entry);
       const target = { type: 'employee', id: employeeId, companyId };
       await this.audit.record(tx, actor, 'leave.adjusted', target, { entryId });
     });
     return this.list(actor, employeeId);
   }
 
+  /** What someone has of a type, without what they asked for already. */
+  async of(db: Db, { companyId, employeeId, typeId }: AccountKey): Promise<number> {
+    const { _sum } = await db.leaveEntry.aggregate({
+      where: { companyId, account: { employeeId, typeId } },
+      _sum: { minutes: true },
+    });
+    return _sum.minutes ?? 0;
+  }
+
+  /** Writes to the ledger, and opens the account if it is the first time. Returns the ID. */
+  async enter(tx: Db, key: AccountKey, entry: NewEntry): Promise<string> {
+    const { id } = await tx.leaveEntry.create({
+      data: {
+        ...entry,
+        companyId: key.companyId,
+        accountId: await this.open(tx, key),
+        createdAt: this.clock.now(),
+      },
+      select: { id: true },
+    });
+    return id;
+  }
+
   /** Returns the ID of the account, which may be new. */
-  private async open(
-    tx: Db,
-    companyId: string,
-    employeeId: string,
-    typeId: string,
-  ): Promise<string> {
-    const key = { companyId, employeeId, typeId };
+  private async open(tx: Db, key: AccountKey): Promise<string> {
     await tx.leaveAccount.createMany({ data: [key], skipDuplicates: true });
     const { id } = await tx.leaveAccount.findUniqueOrThrow({
       where: { companyId_employeeId_typeId: key },

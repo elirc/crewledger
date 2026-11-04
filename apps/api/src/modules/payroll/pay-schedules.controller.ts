@@ -1,23 +1,30 @@
-import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import {
   createPayScheduleSchema,
   idSchema,
   payPeriodQuerySchema,
+  payScheduleChangeSchema,
   updatePayScheduleSchema,
   type CreatePaySchedule,
   type PayPeriodDetails,
   type PayPeriodQuery,
+  type PayScheduleChange,
   type PayScheduleDetails,
+  type PayScheduleEntry,
   type UpdatePaySchedule,
 } from '@crewledger/contracts';
 import { Allow, CurrentUser, type UserActor } from '../../platform/actor';
 import { zod } from '../../platform/validation';
 import { PaySchedulesService } from './pay-schedules.service';
+import { ScheduleAssignmentsService } from './schedule-assignments.service';
 
 @Controller('api/app')
 @Allow('user')
 export class PaySchedulesController {
-  constructor(private readonly schedules: PaySchedulesService) {}
+  constructor(
+    private readonly schedules: PaySchedulesService,
+    private readonly assignments: ScheduleAssignmentsService,
+  ) {}
 
   @Get('pay-schedules')
   async list(@CurrentUser() actor: UserActor): Promise<{ items: PayScheduleDetails[] }> {
@@ -48,5 +55,23 @@ export class PaySchedulesController {
     @Query(zod(payPeriodQuerySchema)) query: PayPeriodQuery,
   ): Promise<{ items: PayPeriodDetails[] }> {
     return { items: await this.schedules.periods(actor, id, query) };
+  }
+
+  @Get('employees/:id/pay-schedules')
+  async listAssignments(
+    @CurrentUser() actor: UserActor,
+    @Param('id', zod(idSchema)) id: string,
+  ): Promise<{ items: PayScheduleEntry[] }> {
+    return { items: await this.assignments.list(actor, id) };
+  }
+
+  @Post('employees/:id/pay-schedule-changes')
+  @HttpCode(200)
+  async assign(
+    @CurrentUser() actor: UserActor,
+    @Param('id', zod(idSchema)) id: string,
+    @Body(zod(payScheduleChangeSchema)) body: PayScheduleChange,
+  ): Promise<{ items: PayScheduleEntry[] }> {
+    return { items: await this.assignments.change(actor, id, body) };
   }
 }

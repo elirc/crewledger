@@ -164,6 +164,10 @@ A week is approved or rejected as a whole, and an approved one does not change a
 be submitted on its last day at the earliest. Someone's last week here can be submitted before that,
 because a former employee cannot submit anything.
 
+A week can lie in two pay periods. Each entry is paid in the period of its day, so payroll reads by
+`timesheet_entries.day` and never by the week. A period that ends in the middle of a week is over
+before that week can be submitted. What is approved after the run comes with a correction.
+
 The week remembers which approval request it waits for, because `approval.completed` can arrive
 again after the week was recalled and submitted a second time.
 

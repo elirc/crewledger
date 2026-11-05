@@ -44,14 +44,21 @@ export interface DatedTable<Fact extends object> {
    * changes them has to check the days before, with `withinEmployment`.
    */
   outlastsEmployment?: true;
-  /** The current version of history unless you ask for others, oldest first. */
-  rows(whose: Whose, which?: VersionFilter): Promise<Row<Fact>[]>;
+  /** The current version of history, oldest first. */
+  rows(whose: Whose): Promise<Row<Fact>[]>;
   /** The columns that say something about the person, without the ones that say when. */
   fact(row: Fact): Fact;
-  /** The part of it by which we tell whether two rows say the same. */
-  decision(row: Fact): Partial<Fact>;
   supersede(whose: Whose, ids: string[], supersededAt: Date): Promise<unknown>;
   insert(versions: Version<Fact>[]): Promise<unknown>;
+}
+
+/** A table that stops with the employment, and has to go on when someone stays after all. */
+interface EmploymentTable<Fact extends object> extends DatedTable<Fact> {
+  outlastsEmployment?: never;
+  /** The current version of history unless you ask for others, oldest first. */
+  rows(whose: Whose, which?: VersionFilter): Promise<Row<Fact>[]>;
+  /** The part of the fact by which we tell whether two rows say the same. */
+  decision(row: Fact): Partial<Fact>;
 }
 
 const versions = (whose: Whose, which: VersionFilter = { supersededAt: null }) =>
@@ -67,7 +74,7 @@ const jobFact = ({ departmentId, positionId, employmentType, weeklyMinutes }: Jo
   employmentType,
   weeklyMinutes,
 });
-export const jobs = (db: Db): DatedTable<JobFact> => ({
+export const jobs = (db: Db): EmploymentTable<JobFact> => ({
   rows: (whose, which) => db.jobAssignment.findMany(versions(whose, which)),
   fact: jobFact,
   decision: jobFact,
@@ -78,7 +85,7 @@ export const jobs = (db: Db): DatedTable<JobFact> => ({
 
 export type ManagerFact = Pick<ManagerAssignment, 'managerId'>;
 const managerFact = ({ managerId }: ManagerFact) => ({ managerId });
-export const managers = (db: Db): DatedTable<ManagerFact> => ({
+export const managers = (db: Db): EmploymentTable<ManagerFact> => ({
   rows: (whose, which) => db.managerAssignment.findMany(versions(whose, which)),
   fact: managerFact,
   decision: managerFact,
@@ -94,7 +101,7 @@ export type PayFact = Pick<
   CompensationRecord,
   'payType' | 'annualSalaryMinor' | 'hourlyRateMinor' | 'overtimeEligible' | 'reason'
 >;
-export const pay = (db: Db): DatedTable<PayFact> => ({
+export const pay = (db: Db): EmploymentTable<PayFact> => ({
   rows: (whose, which) => db.compensationRecord.findMany(versions(whose, which)),
   fact: ({ payType, annualSalaryMinor, hourlyRateMinor, overtimeEligible, reason }) => ({
     payType,
@@ -214,7 +221,7 @@ export interface Reopening extends Whose {
 export async function reopenHistory<Fact extends object>(
   tx: Db,
   clock: Pick<Clock, 'now'>,
-  table: DatedTable<Fact>,
+  table: EmploymentTable<Fact>,
   { companyId, employeeId, endDate, endRecordedAt, recordedBy }: Reopening,
 ): Promise<{ reopened: { fact: Fact; days: DayRange }[]; notRestored: Day[] }> {
   const whose = { companyId, employeeId };

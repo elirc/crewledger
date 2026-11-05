@@ -84,3 +84,63 @@ export const payScheduleChangedSchema = z.object({
   missedPeriods: z.array(payPeriodSchema),
 });
 export type PayScheduleChanged = z.infer<typeof payScheduleChangedSchema>;
+
+export const levyCategorySchema = z.enum(['A', 'B', 'C']);
+export type LevyCategory = z.infer<typeof levyCategorySchema>;
+
+/**
+ * In basis points. Null means the standard rate, whatever that is in the payroll scheme of the
+ * day. The scheme also decides the highest one, so the API checks that.
+ */
+const pensionRateSchema = z.number().int().min(0).max(10_000).nullable();
+/** Needed when the same field changes again on a later day, because this takes its place. */
+const replacesLater = z.boolean().optional();
+
+/** What people choose for themselves. It cannot start before today. */
+export const pensionChoiceSchema = z.strictObject({
+  pensionRateBps: pensionRateSchema,
+  effectiveFrom: daySchema,
+  replacesLater,
+});
+export type PensionChoice = z.infer<typeof pensionChoiceSchema>;
+
+export const payDetailsChangeSchema = z
+  .strictObject({
+    /** Leave a field out to keep it, also where it is going to change on a later day. */
+    levyCategory: levyCategorySchema.optional(),
+    pensionRateBps: pensionRateSchema.optional(),
+    effectiveFrom: daySchema,
+    /** The first day the change does not apply to. Null means from then on. */
+    effectiveTo: daySchema.nullable(),
+    replacesLater,
+  })
+  .refine(
+    (change) => change.levyCategory !== undefined || change.pensionRateBps !== undefined,
+    'Send at least one of the two',
+  )
+  .refine(({ effectiveFrom, effectiveTo }) => effectiveTo === null || effectiveTo > effectiveFrom, {
+    path: ['effectiveTo'],
+    message: 'Choose a day after the first one',
+  });
+export type PayDetailsChange = z.infer<typeof payDetailsChangeSchema>;
+
+const payDetailsSchema = z.object({
+  levyCategory: levyCategorySchema,
+  /** Null means the standard rate. */
+  pensionRateBps: z.number().int().nullable(),
+});
+
+export const payDetailsOverviewSchema = z.object({
+  /** What counts today. */
+  current: payDetailsSchema,
+  /**
+   * Newest first, with what is planned. Days without an entry have category A and the standard
+   * rate.
+   */
+  items: z.array(
+    payDetailsSchema.extend({ effectiveFrom: z.string(), effectiveTo: z.string().nullable() }),
+  ),
+  standardPensionRateBps: z.number().int(),
+  maxPensionRateBps: z.number().int(),
+});
+export type PayDetailsOverview = z.infer<typeof payDetailsOverviewSchema>;

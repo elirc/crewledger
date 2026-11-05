@@ -22,6 +22,7 @@ import {
   type DatedTable,
   type Whose,
 } from '../people';
+import { scheduleAssignments, type AssignmentFact } from './dated-tables';
 import { findSchedule } from './pay-schedules.service';
 
 /** Which schedule pays someone, on which days. */
@@ -70,7 +71,7 @@ export class ScheduleAssignmentsService {
         assertHasPeriods(toDay(firstDay), effectiveFrom);
       }
       await assertPayDaysToCome(tx, whose, scheduleId, employed, today);
-      const table = assignments(tx);
+      const table = scheduleAssignments(tx);
       if (!replacesLater) assertNothingLater(await table.rows(whose), scheduleId, effectiveFrom);
       const missedPeriods = await findMissedPeriods(tx, whose, scheduleId, employed, today);
       const changed = await changeHistory(tx, this.clock, table, {
@@ -91,33 +92,6 @@ export class ScheduleAssignmentsService {
     return { items: await this.list(actor, employeeId), missedPeriods: missed };
   }
 }
-
-interface AssignmentFact {
-  scheduleId: string;
-}
-const assignmentFact = ({ scheduleId }: AssignmentFact) => ({ scheduleId });
-
-const assignments = (db: Db): DatedTable<AssignmentFact> => ({
-  outlastsEmployment: true,
-  rows: async (whose) => {
-    const rows = await db.payScheduleAssignment.findMany({
-      where: { ...whose, supersededAt: null },
-      orderBy: { effectiveFrom: 'asc' },
-    });
-    return rows.map((row) => ({ ...row, endsWithEmployment: false }));
-  },
-  fact: assignmentFact,
-  decision: assignmentFact,
-  supersede: (whose, ids, supersededAt) =>
-    db.payScheduleAssignment.updateMany({
-      where: { ...whose, id: { in: ids } },
-      data: { supersededAt },
-    }),
-  insert: (versions) =>
-    db.payScheduleAssignment.createMany({
-      data: versions.map(({ endsWithEmployment: _never, ...version }) => version),
-    }),
-});
 
 /** Days before the first period would look as if they were paid. */
 function assertHasPeriods(firstDay: Day, effectiveFrom: Day): void {

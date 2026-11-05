@@ -42,7 +42,8 @@ describe('leave requests', () => {
     (await person.client.get(`${url}/${id}`).expect(200)).body as LeaveRequestDetails;
   const cancel = (person: Person, id: string) => person.client.post(`${url}/${id}/cancel`);
   const settle = async (approver: Person, decision: 'approve' | 'reject' = 'approve') => {
-    await decide(approver, await stepFor(approver), { decision }).expect(204);
+    const body = { decision, comment: 'Seen' };
+    await decide(approver, await stepFor(approver), body).expect(204);
     await t.flushOutbox();
   };
   const annualOf = async (person: Person) => {

@@ -178,4 +178,26 @@ describe('approved leave', () => {
     expect(await minutesOf(id)).toBe(1_440);
     expect(await ledger()).toContain('annual release 480');
   });
+
+  it('stops at the last day of someone who leaves, and comes back when they stay', async () => {
+    const { id } = await approved(f.petra, f.hana, '2026-11-09', '2026-11-13');
+    const url = `/api/app/employees/${f.petra.employee.id}/termination`;
+    await f.sol.client.post(url).send({ endDate: '2026-11-11', reason: 'resigned' }).expect(200);
+    await t.flushOutbox();
+    expect(await minutesOf(id)).toBe(960);
+    const days = await leaveOf([f.petra], '2026-11-01', '2026-12-01');
+    expect(days.map(({ day }) => day)).toEqual(['2026-11-09', '2026-11-10']);
+
+    await f.sol.client.delete(url).expect(200);
+    await t.flushOutbox();
+    expect(await minutesOf(id)).toBe(1_920);
+    expect(await ledger()).toEqual([
+      'annual adjustment 4800',
+      'annual hold -1920',
+      'annual release 1920',
+      'annual release 960',
+      'annual use -1920',
+      'annual use -960',
+    ]);
+  });
 });

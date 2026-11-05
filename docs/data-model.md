@@ -161,9 +161,11 @@ first week after such a change can be shorter than seven days. An exclusion cons
 that no day of a person is in two weeks.
 
 A week is approved or rejected as a whole, and an approved one does not change any more. So it can
-be submitted on its last day at the earliest, or on the last day of someone who leaves. The week
-remembers which approval request it waits for, because `approval.completed` can arrive again after
-the week was recalled and submitted a second time.
+be submitted on its last day at the earliest. Someone's last week here can be submitted before that,
+because a former employee cannot submit anything.
+
+The week remembers which approval request it waits for, because `approval.completed` can arrive
+again after the week was recalled and submitted a second time.
 
 ### Leave balances
 

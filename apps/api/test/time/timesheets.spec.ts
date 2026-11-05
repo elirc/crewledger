@@ -1,4 +1,5 @@
 import type { TimesheetList } from '@crewledger/contracts';
+import { addDays } from '@crewledger/dates';
 import { startApp, type TestApp } from '../app';
 import { boxOf, decide, fernhill, stepFor, type Fernhill } from '../approvals/fernhill';
 import { overtakenBy } from '../overtaken';
@@ -202,18 +203,23 @@ describe('timesheets', () => {
       expect(await weekOf(f.petra, MON)).toMatchObject({ status: 'approved', totalMinutes: 1_440 });
     });
 
-    it('can start on the last day of someone who leaves during the week', async () => {
-      await t.prisma.employee.update({
-        where: { id: f.petra.employee.id },
-        // The first day on which she does not work here any more.
-        data: { endDate: new Date('2026-10-29') },
-      });
-      at(t, '2026-10-27T15:00:00Z');
-      const early = await send(f.petra, MON);
-      expect(early.status).toBe(400);
-      expect(early.body.detail).toMatch(/2026-10-28, its last day$/);
-      at(t, '2026-10-28T15:00:00Z');
-      expect(await submit(f.petra, MON)).toMatchObject({ status: 'submitted' });
+    it('can start before that when someone leaves, because afterwards they cannot', async () => {
+      const lastDay = (day: string) =>
+        t.prisma.employee.update({
+          where: { id: f.petra.employee.id },
+          data: { endDate: new Date(addDays(day, 1)) },
+        });
+      at(t, FRIDAY);
+      // The Monday after. She still has a day in the next week to submit this one.
+      await lastDay('2026-11-02');
+      expect((await send(f.petra, MON)).status).toBe(400);
+
+      // On a Saturday or a Sunday she is at home.
+      for (const day of ['2026-11-01', '2026-10-31']) {
+        await lastDay(day);
+        await submit(f.petra, MON);
+        await recall(f.petra, MON);
+      }
     });
 
     it('is about what the person has seen', async () => {

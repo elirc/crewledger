@@ -1,4 +1,5 @@
 import type { TimeEntry, TimesheetDetails } from '@crewledger/contracts';
+import type { Db } from '@crewledger/db';
 import { Clock } from '../../src/platform/clock';
 import type { TestApp } from '../app';
 import { decide, stepFor, type Person } from '../approvals/fernhill';
@@ -49,6 +50,34 @@ export async function recall(person: Person, day: string) {
 export async function weekOf(person: Person, day: string) {
   const res = await person.client.get(urlOf(person, day)).expect(200);
   return res.body as TimesheetDetails;
+}
+
+/** What a week has when it was approved. For tests that write one without going through that. */
+export async function approved(
+  db: Db,
+  { employee, user }: Pick<Person, 'employee' | 'user'>,
+  subjectId: string,
+) {
+  const now = new Date();
+  const request = await db.approvalRequest.create({
+    data: {
+      companyId: employee.companyId,
+      subjectType: 'timesheet',
+      subjectId,
+      aboutEmployeeId: employee.id,
+      requestedBy: user.id,
+      summary: 'A timesheet',
+      link: '/timesheets',
+      status: 'approved',
+      completedAt: now,
+    },
+  });
+  return {
+    status: 'approved' as const,
+    approvalRequestId: request.id,
+    submittedAt: now,
+    decidedAt: now,
+  };
 }
 
 /** Decides the only step that waits for someone, and lets the time module hear of it. */

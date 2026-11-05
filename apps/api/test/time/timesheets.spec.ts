@@ -1,9 +1,22 @@
 import type { TimesheetList } from '@crewledger/contracts';
 import { addDays } from '@crewledger/dates';
+import type { Prisma } from '@crewledger/db';
 import { startApp, type TestApp } from '../app';
 import { boxOf, decide, fernhill, stepFor, type Fernhill } from '../approvals/fernhill';
 import { overtakenBy } from '../overtaken';
-import { answer, at, put, recall, save, send, submit, urlOf, weekOf, work } from './helpers';
+import {
+  answer,
+  approved,
+  at,
+  put,
+  recall,
+  save,
+  send,
+  submit,
+  urlOf,
+  weekOf,
+  work,
+} from './helpers';
 
 // Friday. The week began on Monday the 26th.
 const FRIDAY = '2026-10-30T15:00:00Z';
@@ -303,12 +316,33 @@ describe('timesheets', () => {
       const { id, version } = await weekOf(f.petra, MON);
       const res = await overtakenBy(
         t.prisma,
-        (tx) => tx.timesheet.update({ where: { id: id! }, data: { status: 'approved' } }),
+        async (tx) =>
+          tx.timesheet.update({ where: { id: id! }, data: await approved(tx, f.petra, id!) }),
         () =>
           f.petra.client.put(urlOf(f.petra, MON)).send({ version, entries: [work(MON, 1_440)] }),
       );
       expect(res.status).toBe(409);
       expect((await weekOf(f.petra, MON)).totalMinutes).toBe(960);
+    });
+
+    it('leaves a trace that no approved week can be without', async () => {
+      const { id } = await weekOf(f.petra, MON);
+      const { approvalRequestId, ...rest } = await approved(t.prisma, f.petra, id!);
+      const write = (data: Prisma.TimesheetUncheckedUpdateInput) =>
+        t.prisma.timesheet.update({ where: { id: id! }, data });
+      const incomplete: Prisma.TimesheetUncheckedUpdateInput[] = [
+        rest,
+        { ...rest, approvalRequestId, decidedAt: null },
+        { ...rest, approvalRequestId, submittedAt: null },
+        { status: 'submitted', submittedAt: new Date() },
+        // Nobody has decided it yet, or it was taken back.
+        { ...rest, approvalRequestId, status: 'submitted' },
+        { ...rest, approvalRequestId, status: 'draft' },
+      ];
+      for (const data of incomplete) {
+        await expect(write(data)).rejects.toThrow('timesheets_state');
+      }
+      await write({ ...rest, approvalRequestId });
     });
 
     it('needs something to approve', async () => {

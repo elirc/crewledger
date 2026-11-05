@@ -9,6 +9,7 @@ import type {
 } from '@crewledger/contracts';
 import { addDays, toDate, toDay, type DayRange } from '@crewledger/dates';
 import type { Db, LeaveRequest, Prisma } from '@crewledger/db';
+import type { Permission } from '@crewledger/permissions';
 import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
@@ -25,6 +26,12 @@ import { total, WorkdaysService } from './workdays.service';
 
 const withType = { type: { select: typeFields } } satisfies Prisma.LeaveRequestInclude;
 type RequestWithType = Prisma.LeaveRequestGetPayload<{ include: typeof withType }>;
+
+/**
+ * What lets HR read a note. `leave.read` would show it to payroll and to every manager above, and
+ * they need the days and not the reason.
+ */
+const NOTES: Permission = 'leave.adjust';
 
 /** Requests that take up days and minutes. */
 const OPEN: Prisma.LeaveRequestWhereInput = { status: { in: ['pending', 'approved'] } };
@@ -124,11 +131,11 @@ export class RequestsService {
       include: withType,
     });
     if (!request) throw notFound();
-    const allowed =
-      (await this.access.can(actor, 'leave.read', request.employeeId)) ||
-      (await this.approvals.isWaitingFor(actor, 'leave_request', id));
-    if (!allowed) throw AppError.forbidden();
-    const [details] = await this.describe(actor, [request]);
+    const decides = await this.approvals.isWaitingFor(actor, 'leave_request', id);
+    if (!decides && !(await this.access.can(actor, 'leave.read', request.employeeId))) {
+      throw AppError.forbidden();
+    }
+    const [details] = await this.describe(actor, [request], decides);
     return details!;
   }
 
@@ -162,29 +169,21 @@ export class RequestsService {
 
   /**
    * Who is away among the people someone works with directly. Everyone may know that, to plan
-   * their own work. What kind of leave it is and what they wrote needs `leave.read`.
+   * their own work, and not why.
    */
   async away(actor: UserActor, days: AbsenceQuery): Promise<Absence[]> {
     const { companyId, employeeId, today } = actor;
     if (!employeeId) return [];
-    const db = this.prisma.client;
     const team = await this.people.teamOf(companyId, employeeId, today);
-    const rows = await db.leaveRequest.findMany({
+    const rows = await this.prisma.client.leaveRequest.findMany({
       where: {
         AND: [{ companyId, employeeId: { in: team }, status: 'approved' }, touching(days)],
       },
       orderBy: [{ firstDay: 'asc' }, { id: 'asc' }],
       include: withType,
     });
-    const readable = await db.leaveRequest.findMany({
-      where: {
-        companyId,
-        id: { in: rows.map(({ id }) => id) },
-        employee: await this.access.employeeFilter(actor, 'leave.read'),
-      },
-      select: { id: true },
-    });
-    const open = new Set(readable.map(({ id }) => id));
+    const types = await this.covered(actor, 'leave.read', rows);
+    const notes = await this.covered(actor, NOTES, rows);
     const names = await this.people.names(
       companyId,
       rows.map((row) => row.employeeId),
@@ -192,7 +191,8 @@ export class RequestsService {
     return rows.map((row) => ({
       employee: { id: row.employeeId, name: names.get(row.employeeId)! },
       ...periodOf(row),
-      ...(open.has(row.id) && { type: row.type, note: row.note }),
+      ...(types.has(row.id) && { type: row.type }),
+      ...(notes.has(row.id) && { note: row.note }),
     }));
   }
 
@@ -244,6 +244,8 @@ export class RequestsService {
    * day changed.
    * Leave that is over counts too, so that the ledger agrees with what payroll gets for those
    * days. A balance may end up below zero, because it is not the person who asks for more.
+   *
+   * Only leave that is taken gets corrected here. What someone earned stays as it was entered.
    */
   async recount(companyId: string, days: DayRange, employeeId?: string): Promise<void> {
     const requests = await this.prisma.client.leaveRequest.findMany({
@@ -331,27 +333,55 @@ export class RequestsService {
     });
   }
 
+  /**
+   * The minutes change when someone's last day or new hours are entered ahead of time. So they
+   * are only for people who may know about that, and always left out for the others, because a
+   * number that is missing now and then says as much.
+   */
   private async describe(
     actor: UserActor,
     rows: RequestWithType[],
+    decides = false,
   ): Promise<LeaveRequestDetails[]> {
+    const costs = await this.covered(actor, 'employee.read_private', rows);
+    const notes = await this.covered(actor, NOTES, rows);
     const names = await this.people.names(
       actor.companyId,
       rows.map(({ employeeId }) => employeeId),
     );
-    return rows.map((row) => ({
-      id: row.id,
-      employee: { id: row.employeeId, name: names.get(row.employeeId)! },
-      type: row.type,
-      ...periodOf(row),
-      minutes: row.minutes,
-      note: row.note,
-      status: row.status,
-      requestedAt: row.createdAt.toISOString(),
-      canCancel:
-        row.employeeId === actor.employeeId &&
-        (row.status === 'pending' || (row.status === 'approved' && startsAfter(row, actor.today))),
-    }));
+    return rows.map((row) => {
+      const { status } = row;
+      const own = row.employeeId === actor.employeeId;
+      return {
+        id: row.id,
+        employee: { id: row.employeeId, name: names.get(row.employeeId)! },
+        type: row.type,
+        ...periodOf(row),
+        ...(costs.has(row.id) && { minutes: row.minutes }),
+        ...((own || decides || notes.has(row.id)) && { note: row.note }),
+        status,
+        requestedAt: row.createdAt.toISOString(),
+        canCancel:
+          own && (status === 'pending' || (status === 'approved' && startsAfter(row, actor.today))),
+      };
+    });
+  }
+
+  /** Which of these requests are about someone whom a permission covers. */
+  private async covered(
+    actor: UserActor,
+    permission: Permission,
+    rows: Pick<LeaveRequest, 'id'>[],
+  ): Promise<Set<string>> {
+    const found = await this.prisma.client.leaveRequest.findMany({
+      where: {
+        companyId: actor.companyId,
+        id: { in: rows.map(({ id }) => id) },
+        employee: await this.access.employeeFilter(actor, permission),
+      },
+      select: { id: true },
+    });
+    return new Set(found.map(({ id }) => id));
   }
 }
 

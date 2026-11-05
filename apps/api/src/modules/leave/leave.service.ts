@@ -26,6 +26,10 @@ export class LeaveService {
   /**
    * The approved leave of people on the days in [from, to), by employee and day. Weekends and
    * public holidays are not leave, and neither is a day after someone's last one.
+   *
+   * It counts with the holidays, hours and last day that are known now, and does not wait for
+   * `leave` to hear about a change. A year without any holidays in the calendar is counted as it
+   * is, so ask `CalendarService.emptyYears` before you pay for it.
    */
   async approvedLeave(
     companyId: string,

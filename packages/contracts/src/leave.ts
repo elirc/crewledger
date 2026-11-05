@@ -44,8 +44,11 @@ export const leaveBalanceSchema = z.object({
   type: leaveTypeSchema.omit({ policy: true }),
   /** Below zero when someone took more than they had. */
   minutes: z.number().int(),
-  /** Asked for and not decided yet. `minutes` is without it already. */
-  pendingMinutes: z.number().int(),
+  /**
+   * Asked for and not decided yet. `minutes` is without it already. Left out for people who may
+   * not know what is planned for this person, such as their manager.
+   */
+  pendingMinutes: z.number().int().optional(),
 });
 export type LeaveBalance = z.infer<typeof leaveBalanceSchema>;
 
@@ -81,7 +84,7 @@ export const createLeaveRequestSchema = z
     from: daySchema,
     /** The first day back. */
     to: daySchema,
-    /** Whoever decides can read it, and so can HR and payroll. */
+    /** HR can read it, and so can whoever has to decide. Say so where people type it. */
     note: z.string().trim().max(500, 'Use at most 500 characters').default(''),
   })
   .refine(isRange, notARange)
@@ -105,9 +108,13 @@ export const leaveRequestSchema = z.object({
   from: daySchema,
   /** The first day back. */
   to: daySchema,
-  /** The working time in it. Changes when a public holiday or someone's hours do. */
-  minutes: z.number().int(),
-  note: z.string(),
+  /**
+   * The working time in it. Changes when a public holiday, someone's hours or their last day do,
+   * so it is left out for people who may not know what is planned, such as their manager.
+   */
+  minutes: z.number().int().optional(),
+  /** Only for the person, HR, and whoever has to decide while it waits for them. */
+  note: z.string().optional(),
   status: z.enum(['pending', 'approved', 'rejected', 'cancelled']),
   requestedAt: z.iso.datetime(),
   /** Only the person who asked can, and only until approved leave starts. */
@@ -128,8 +135,9 @@ export const absenceSchema = z.object({
   employee: employeeSchema,
   from: daySchema,
   to: daySchema,
-  /** These two are left out for people who may only know that someone is away. */
+  /** Left out for people who may only know that someone is away. */
   type: leaveBalanceSchema.shape.type.optional(),
+  /** Only for HR. */
   note: z.string().optional(),
 });
 export type Absence = z.infer<typeof absenceSchema>;

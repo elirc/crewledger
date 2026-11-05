@@ -280,7 +280,7 @@ describe('leave requests', () => {
       const colleague = await f.person('Luis', f.hana);
       const { id } = await asked(f.petra, '2026-11-09', '2026-11-11', { note: 'Surgery' });
       for (const person of [f.petra, f.hana, f.owen, f.marta, f.sol, f.greta]) {
-        expect((await read(person, id)).note).toBe('Surgery');
+        expect((await read(person, id)).type.name).toBe('Annual leave');
       }
       for (const person of [colleague, f.ines]) {
         await person.client.get(`${url}/${id}`).expect(403);
@@ -288,6 +288,22 @@ describe('leave requests', () => {
       await t.http().get(`${url}/${id}`).expect(401);
       const other = await fernhill(t);
       await other.greta.client.get(`${url}/${id}`).expect(404);
+    });
+
+    it('keeps the note for the person, HR and whoever has to decide', async () => {
+      const { id } = await asked(f.petra, '2026-11-09', '2026-11-11', { note: 'Surgery' });
+      const notes = async (...people: Person[]) => {
+        const found = [];
+        for (const person of people) found.push((await read(person, id)).note);
+        return found;
+      };
+      expect(await notes(f.petra, f.sol, f.hana)).toEqual(['Surgery', 'Surgery', 'Surgery']);
+      for (const person of [f.owen, f.marta, f.greta]) {
+        expect(await read(person, id)).not.toHaveProperty('note');
+      }
+      await settle(f.hana);
+      expect(await read(f.hana, id)).not.toHaveProperty('note');
+      expect(await notes(f.petra, f.sol)).toEqual(['Surgery', 'Surgery']);
     });
 
     it('is open to someone who stands in for the approver, until it is decided', async () => {
@@ -339,6 +355,7 @@ describe('leave requests', () => {
 
     it('is known to the team, and why only to those who may see it', async () => {
       const luis = await f.person('Luis', f.hana);
+      const partner = await f.person('Priya', f.hana, { roles: ['hr_partner'] });
       const { note } = await asked(f.petra, '2026-11-12', '2026-11-17', { note: 'Surgery' });
       expect(await away(luis)).toEqual([]);
       await settle(f.hana);
@@ -349,13 +366,9 @@ describe('leave requests', () => {
         to: '2026-11-17',
       };
       expect(await away(luis)).toEqual([petra]);
-      expect(await away(f.hana)).toEqual([
-        {
-          ...petra,
-          type: { id: annual, code: 'annual', name: 'Annual leave', paid: true },
-          note,
-        },
-      ]);
+      const type = { id: annual, code: 'annual', name: 'Annual leave', paid: true };
+      expect(await away(f.hana)).toEqual([{ ...petra, type }]);
+      expect(await away(partner)).toEqual([{ ...petra, type, note }]);
       // It ends before the 17th and starts on the 12th.
       expect(await away(luis, '2026-11-17', '2026-11-20')).toEqual([]);
       expect(await away(luis, '2026-11-09', '2026-11-12')).toEqual([]);

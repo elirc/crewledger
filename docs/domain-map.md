@@ -100,7 +100,7 @@ Payloads carry IDs, never copies of records, and **never an amount**.
 | `employee.hired` | people | lifecycle, leave, notifications |
 | `employee.terminated` | people | lifecycle, leave, benefits, identity |
 | `employee.termination_undone` | people | lifecycle, leave, benefits |
-| `job.changed` | people | reporting, leave |
+| `job.changed` | people | reporting, leave, payroll |
 | `user.role_granted` | identity | notifications |
 | `compensation.changed` | people | payroll, reporting |
 | `approval.requested` | approvals | notifications |

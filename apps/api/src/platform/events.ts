@@ -11,7 +11,10 @@ import type { Db } from '@crewledger/db';
  */
 export interface DomainEvents {
   'company.created': { companyId: string };
-  /** The days on which other public holidays count for the company. Null means from then on. */
+  /**
+   * The days on which other public holidays count for the company. Null means from then on.
+   * Whoever changes a shared calendar has to publish it for every company that uses it.
+   */
   'holidays.changed': { from: Day; to: Day | null };
   'employee.hired': { employeeId: string };
   /** When the last day is recorded, which may be long before it or after it. */

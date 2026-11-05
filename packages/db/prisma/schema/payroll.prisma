@@ -62,3 +62,33 @@ model PayScheduleAssignment {
   @@index([companyId, scheduleId, effectiveFrom])
   @@map("pay_schedule_assignments")
 }
+
+/// The bands of the income levy, see docs/payroll/specification.md.
+enum LevyCategory {
+  A
+  B
+  C
+
+  @@map("levy_category")
+}
+
+/// What decides the deductions of someone, over time. Days without a row have category A and the
+/// standard pension rate. The rows go on after the employment, like those of the schedule.
+model PayDetails {
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId      String       @map("company_id") @db.Uuid
+  employeeId     String       @map("employee_id") @db.Uuid
+  levyCategory   LevyCategory @map("levy_category")
+  /// Null for the standard rate, which can be another one in a later payroll scheme.
+  pensionRateBps Int?         @map("pension_rate_bps")
+  effectiveFrom  DateTime     @map("effective_from") @db.Date
+  effectiveTo    DateTime?    @map("effective_to") @db.Date
+  recordedAt     DateTime     @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  recordedBy     String?      @map("recorded_by") @db.Uuid
+  supersededAt   DateTime?    @map("superseded_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [companyId, employeeId], references: [companyId, id])
+
+  @@index([companyId, employeeId])
+  @@map("pay_details")
+}

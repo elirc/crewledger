@@ -146,6 +146,8 @@ erDiagram
   approval_requests ||--|{ approval_steps : "passes through"
   pay_schedules ||--o{ pay_periods : "is split into"
   employees ||--o{ pay_schedule_assignments : "is paid by over time"
+  employees ||--o{ pay_details : "has deductions over time"
+  employees ||--o{ bank_accounts : "is paid into"
   pay_periods ||--o{ payroll_runs : "is paid by"
   payroll_runs ||--o{ payslips : issues
   employees ||--o{ payslips : receives
@@ -219,6 +221,24 @@ need a correction run, and the API names them in its answer and in the audit log
 
 For now a period counts as paid when its pay day comes. The money is decided earlier, when a run
 is finalised, so this check has to look at the runs before the first one can be finalised.
+
+### Pay details
+
+Days without a `pay_details` row have levy category A and the standard pension rate of the payroll
+scheme, so nobody has to add one when someone is hired. The person chooses the pension rate, and
+payroll sets the category. The rate is null for someone who has another category and never chose
+one, which means the standard rate as well.
+
+A change of one field keeps the other as it is on every day, also where it is planned to change
+later. For the whole of a period, a run uses what counts on the last day in it on which someone
+is employed.
+
+### Bank accounts
+
+Someone has one `bank_accounts` row in use, and a partial unique index enforces it. A new account
+adds a row and marks the old one `superseded_at`, so that we can tell where a payment went. It
+counts from that moment on and has no effective date. A bank file uses the account that is in use
+when it is written. The number is in no event, audit entry or error message.
 
 ### Payslips
 

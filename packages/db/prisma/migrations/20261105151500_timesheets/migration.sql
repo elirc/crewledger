@@ -67,9 +67,13 @@ ALTER TABLE "timesheets" ADD CONSTRAINT "timesheets_no_overlap"
 ALTER TABLE "timesheets" ADD CONSTRAINT "timesheets_week"
   CHECK ("week_end" > "week_start" AND "week_end" - "week_start" <= 7);
 
--- Without its request, a submitted week would wait for ever.
-ALTER TABLE "timesheets" ADD CONSTRAINT "timesheets_submitted"
-  CHECK ("status" <> 'submitted' OR ("approval_request_id" IS NOT NULL AND "submitted_at" IS NOT NULL));
+-- Payroll pays approved weeks, so each of them has to say who approved it and when. Without its
+-- request, a submitted week would wait for ever.
+ALTER TABLE "timesheets" ADD CONSTRAINT "timesheets_state" CHECK (
+  ("status" = 'draft') = ("approval_request_id" IS NULL)
+  AND ("status" = 'draft') = ("submitted_at" IS NULL)
+  AND ("status" IN ('approved', 'rejected')) = ("decided_at" IS NOT NULL)
+);
 
 ALTER TABLE "timesheet_entries" ADD CONSTRAINT "timesheet_entries_minutes"
   CHECK ("minutes" BETWEEN 1 AND 1440);

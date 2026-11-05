@@ -2,7 +2,12 @@ import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestj
 import type { TimesheetDetails, TimesheetList } from '@crewledger/contracts';
 import { Allow, CurrentUser, type UserActor } from '../../platform/actor';
 import { TimesheetsService } from './timesheets.service';
-import { parseListQuery, parseSaveTimesheet, parseWeekParams } from './validators';
+import {
+  parseListQuery,
+  parseSaveTimesheet,
+  parseSubmitTimesheet,
+  parseWeekParams,
+} from './validators';
 
 /** `:week` is any day of the week. */
 @Controller('api/app/timesheets')
@@ -39,9 +44,10 @@ export class TimesheetsController {
   submit(
     @CurrentUser() actor: UserActor,
     @Param() params: Record<string, string>,
+    @Body() body: unknown,
   ): Promise<TimesheetDetails> {
     const { employeeId, day } = parseWeekParams(params);
-    return this.timesheets.submit(actor, employeeId, day);
+    return this.timesheets.submit(actor, employeeId, day, parseSubmitTimesheet(body));
   }
 
   @Post(':employeeId/:week/recall')

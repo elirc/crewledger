@@ -1,5 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import { parseListQuery, parseSaveTimesheet, parseWeekParams } from './validators';
+import {
+  parseListQuery,
+  parseSaveTimesheet,
+  parseSubmitTimesheet,
+  parseWeekParams,
+} from './validators';
 
 const ID = '0197a5b0-0000-7000-8000-00000000abcd';
 const entry = (rest: object = {}) => ({
@@ -59,18 +64,21 @@ describe('parseWeekParams', () => {
 describe('parseSaveTimesheet', () => {
   it('reads entries and tidies up their notes', () => {
     const { day, minutes, kind } = entry();
-    const body = { entries: [entry({ note: ' Stocktaking ' }), entry({ note: ' ' })] };
+    const body = { version: 0, entries: [entry({ note: ' Stocktaking ' }), entry({ note: ' ' })] };
     expect(parseSaveTimesheet(body)).toEqual({
+      version: 0,
       entries: [entry({ note: 'Stocktaking' }), entry({ note: null })],
     });
-    expect(parseSaveTimesheet({ entries: [{ day, minutes, kind }] })).toEqual({
+    expect(parseSaveTimesheet({ version: 0, entries: [{ day, minutes, kind }] })).toEqual({
+      version: 0,
       entries: [entry()],
     });
-    expect(parseSaveTimesheet({ entries: [] })).toEqual({ entries: [] });
+    expect(parseSaveTimesheet({ version: 0, entries: [] })).toEqual({ version: 0, entries: [] });
   });
 
   it('allows a day of 24 hours and not a minute more, however it is divided', () => {
     const split = (minutes: number) => ({
+      version: 0,
       entries: [
         entry({ minutes: 1_000 }),
         entry({ day: '2026-10-27', minutes: 1_440 }),
@@ -86,21 +94,33 @@ describe('parseSaveTimesheet', () => {
     [null],
     [[]],
     [{}],
-    [{ entries: {} }],
-    [{ entries: [null] }],
-    [{ entries: [], status: 'approved' }],
-    [{ entries: [entry({ minutes: 0 })] }],
-    [{ entries: [entry({ minutes: -60 })] }],
-    [{ entries: [entry({ minutes: 7.5 })] }],
-    [{ entries: [entry({ minutes: '480' })] }],
-    [{ entries: [entry({ minutes: 1_441 })] }],
-    [{ entries: [entry({ kind: 'overtime' })] }],
-    [{ entries: [entry({ day: '2026-10-32' })] }],
-    [{ entries: [entry({ note: 5 })] }],
-    [{ entries: [entry({ note: 'x'.repeat(501) })] }],
-    [{ entries: [entry({ rate: 200 })] }],
-    [{ entries: Array.from({ length: 101 }, () => entry({ minutes: 1 })) }],
+    [{ entries: [] }],
+    [{ version: '1', entries: [] }],
+    [{ version: -1, entries: [] }],
+    [{ version: 0, entries: {} }],
+    [{ version: 0, entries: [null] }],
+    [{ version: 0, entries: [], status: 'approved' }],
+    [{ version: 0, entries: [entry({ minutes: 0 })] }],
+    [{ version: 0, entries: [entry({ minutes: -60 })] }],
+    [{ version: 0, entries: [entry({ minutes: 7.5 })] }],
+    [{ version: 0, entries: [entry({ minutes: '480' })] }],
+    [{ version: 0, entries: [entry({ minutes: 1_441 })] }],
+    [{ version: 0, entries: [entry({ kind: 'overtime' })] }],
+    [{ version: 0, entries: [entry({ day: '2026-10-32' })] }],
+    [{ version: 0, entries: [entry({ note: 5 })] }],
+    [{ version: 0, entries: [entry({ note: 'x'.repeat(501) })] }],
+    [{ version: 0, entries: [entry({ rate: 200 })] }],
+    [{ version: 0, entries: Array.from({ length: 101 }, () => entry({ minutes: 1 })) }],
   ])('refuses %j', (body) => {
     expect(() => parseSaveTimesheet(body)).toThrow(BadRequestException);
+  });
+});
+
+describe('parseSubmitTimesheet', () => {
+  it('needs the version of the week, and nothing else', () => {
+    expect(parseSubmitTimesheet({ version: 3 })).toEqual({ version: 3 });
+    for (const body of [undefined, {}, { version: 0.5 }, { version: 3, status: 'approved' }]) {
+      expect(() => parseSubmitTimesheet(body)).toThrow(BadRequestException);
+    }
   });
 });

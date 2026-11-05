@@ -1,6 +1,6 @@
 import { startApp, type TestApp } from '../app';
 import { fernhill, type Fernhill } from '../approvals/fernhill';
-import { answer, at, save, submit, urlOf, weekOf, work } from './helpers';
+import { answer, at, put, save, submit, weekOf, work } from './helpers';
 
 const WEDNESDAY = 3;
 const SUNDAY = 7;
@@ -61,10 +61,7 @@ describe('a company that changes the day on which its weeks start', () => {
     const short = await save(f.petra, '2026-11-03', [work('2026-11-02'), work('2026-11-03')]);
     expect(short).toMatchObject({ from: '2026-11-02', to: '2026-11-04' });
     // Not in this week any more, although it is less than seven days after its start.
-    await f.petra.client
-      .put(urlOf(f.petra, '2026-11-02'))
-      .send({ entries: [work('2026-11-04')] })
-      .expect(400);
+    expect((await put(f.petra, '2026-11-02', [work('2026-11-04')])).status).toBe(400);
     expect(await save(f.petra, '2026-11-04', [work('2026-11-04')])).toMatchObject({
       from: '2026-11-04',
       to: '2026-11-11',

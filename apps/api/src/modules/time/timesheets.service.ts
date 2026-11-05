@@ -163,7 +163,9 @@ export class TimesheetsService {
 
   /**
    * Not before the last day, because an approved week is closed and nobody could add the rest.
-   * Someone who leaves during the week submits it on their own last day.
+   *
+   * Someone who does not work here after this week can submit it earlier. Their last day is often
+   * one on which they do not work, and once it is over they cannot submit anything.
    */
   async submit(
     actor: UserActor,
@@ -183,8 +185,9 @@ export class TimesheetsService {
         throw new BadRequestException('Enter your time first. There is nothing to approve yet');
       }
       const employment = await this.people.employment(companyId, employeeId, tx);
-      const lastDay = addDays(intersect(employment, sheet)?.to ?? sheet.to, -1);
-      if (today < lastDay) {
+      const leaves = employment.to !== null && employment.to <= sheet.to;
+      const lastDay = addDays(sheet.to, -1);
+      if (!leaves && today < lastDay) {
         throw new BadRequestException(`You can submit this week on ${lastDay}, its last day`);
       }
 

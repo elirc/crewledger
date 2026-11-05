@@ -46,7 +46,7 @@ export interface SaveTimesheet {
   entries: TimeEntry[];
 }
 
-/** Possible from the last day of the week on, or from someone's own last day in it. */
+/** Possible from the last day of the week on. For someone's last week here, at any time. */
 export interface SubmitTimesheet {
   version: number;
 }

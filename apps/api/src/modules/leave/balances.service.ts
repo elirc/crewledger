@@ -47,6 +47,8 @@ export class BalancesService {
       where: { companyId, accountId: { in: accounts.map(({ id }) => id) } },
       _sum: { minutes: true },
     });
+    // Changes with a last day that is only planned, see RequestsService.describe.
+    const mayKnowPlans = await this.access.can(actor, 'employee.read_private', employeeId);
     const waiting = await db.leaveRequest.groupBy({
       by: ['typeId'],
       where: { companyId, employeeId, status: 'pending' },
@@ -59,7 +61,7 @@ export class BalancesService {
       items: types.map((type) => ({
         type,
         minutes: byType.get(type.id) ?? 0,
-        pendingMinutes: pending.get(type.id) ?? 0,
+        ...(mayKnowPlans && { pendingMinutes: pending.get(type.id) ?? 0 }),
       })),
     };
   }

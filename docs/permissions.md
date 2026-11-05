@@ -44,8 +44,13 @@ A cell says **whose** records the role may act on.
 - Everyone can see which types of leave there are and how much a year of each is. Changing them
   needs `leave_policy.update`. A company admin sets the rules and sees nobody's balance.
 - Everyone can see on which days the people they work with directly are away: their manager, the
-  others who report to that manager, and their own reports. Which kind of leave it is, and what
-  they wrote, needs `leave.read`. An approver sees both for as long as the request waits for them.
+  others who report to that manager, and their own reports. Which kind of leave it is needs
+  `leave.read`, or a request that waits for your decision.
+- What someone writes in a request for leave is for them, for HR (`leave.adjust`), and for whoever
+  has to decide, as long as it waits for them. `leave.read` is not enough.
+- How many minutes a request costs needs `employee.read_private`, because they change when a last
+  day or new hours are entered ahead of time. The balance moves with them, and that can be seen
+  with `leave.read`.
 - `pay_details.update` lets employees choose their pension rate. The levy category is set by a
   payroll admin.
 

@@ -82,6 +82,18 @@ describe('approved leave', () => {
       expect(days.map((day) => day.minutes)).toEqual([401, 401, 401, 401, 401]);
       expect(minutes).toBe(2_005);
     });
+
+    it('knows about a new holiday at once', async () => {
+      const calendarId = await chooseCalendar(t, f.companyId, ['2026-01-01']);
+      const { id } = await approved(f.petra, f.hana, '2026-11-09', '2026-11-11');
+      await f.ines.client
+        .post(`/api/app/holiday-calendars/${calendarId}/holidays`)
+        .send({ day: '2026-11-10', name: 'New' })
+        .expect(201);
+      const days = await leaveOf([f.petra], '2026-11-01', '2026-12-01');
+      expect(days.map(({ day }) => day)).toEqual(['2026-11-09']);
+      expect(await minutesOf(id)).toBe(960);
+    });
   });
 
   describe('when a holiday changes', () => {
@@ -179,14 +191,39 @@ describe('approved leave', () => {
     expect(await ledger()).toContain('annual release 480');
   });
 
+  it('does not tell a manager that someone is going to leave', async () => {
+    const { id } = await approved(f.petra, f.hana, '2026-11-09', '2026-11-13');
+    await asked(f.petra, '2026-11-16', '2026-11-18');
+    const { id: employeeId } = f.petra.employee;
+    const seenBy = async ({ client }: Person) => {
+      const request = await client.get(`/api/app/leave-requests/${id}`).expect(200);
+      const list = await client.get('/api/app/leave-requests?box=team').expect(200);
+      const balances = await client.get(`/api/app/employees/${employeeId}/leave-balances`);
+      return [request.body, list.body.items[1], { minutes: balances.body.items[0].pendingMinutes }];
+    };
+    const minutes = (seen: { minutes?: number }[]) => seen.map((item) => item.minutes);
+    const before = await seenBy(f.hana);
+    expect(minutes(before)).toEqual([undefined, undefined, undefined]);
+    expect(minutes(await seenBy(f.sol))).toEqual([1_920, 1_920, 960]);
+
+    await f.sol.client
+      .post(`/api/app/employees/${employeeId}/termination`)
+      .send({ endDate: '2026-11-11', reason: 'resigned' })
+      .expect(200);
+    await t.flushOutbox();
+    expect(await seenBy(f.hana)).toEqual(before);
+    expect(minutes(await seenBy(f.sol))).toEqual([960, 960, 0]);
+  });
+
   it('stops at the last day of someone who leaves, and comes back when they stay', async () => {
     const { id } = await approved(f.petra, f.hana, '2026-11-09', '2026-11-13');
     const url = `/api/app/employees/${f.petra.employee.id}/termination`;
     await f.sol.client.post(url).send({ endDate: '2026-11-11', reason: 'resigned' }).expect(200);
-    await t.flushOutbox();
-    expect(await minutesOf(id)).toBe(960);
+    // Payroll does not have to wait until the balance is right.
     const days = await leaveOf([f.petra], '2026-11-01', '2026-12-01');
     expect(days.map(({ day }) => day)).toEqual(['2026-11-09', '2026-11-10']);
+    await t.flushOutbox();
+    expect(await minutesOf(id)).toBe(960);
 
     await f.sol.client.delete(url).expect(200);
     await t.flushOutbox();

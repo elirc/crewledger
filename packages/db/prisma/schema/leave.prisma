@@ -128,7 +128,7 @@ model LeaveRequest {
   /// The working time in it, without public holidays. While it is pending or approved, its
   /// entries in the ledger add up to minus this, and otherwise to zero.
   minutes         Int
-  /// Can say something about someone's health or family. Reading it needs `leave.read`.
+  /// Can say something about someone's health or family. See docs/permissions.md for who reads it.
   note            String             @default("")
   status          LeaveRequestStatus @default(pending)
   createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)

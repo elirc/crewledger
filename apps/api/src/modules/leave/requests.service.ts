@@ -240,7 +240,8 @@ export class RequestsService {
   }
 
   /**
-   * Counts the requests on some days again, because the holidays or someone's hours changed.
+   * Counts the requests on some days again, because the holidays, someone's hours or their last
+   * day changed.
    * Leave that is over counts too, so that the ledger agrees with what payroll gets for those
    * days. A balance may end up below zero, because it is not the person who asks for more.
    */

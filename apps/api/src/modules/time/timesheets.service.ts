@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type {
   SaveTimesheet,
+  SubmitTimesheet,
   TimeEntry,
   TimesheetDetails,
   TimesheetList,
@@ -30,6 +31,7 @@ import { weekOf, type Week } from './week';
 interface LockedSheet extends Week {
   id: string;
   status: TimesheetStatus;
+  version: number;
 }
 
 interface Whose {
@@ -111,6 +113,7 @@ export class TimesheetsService {
     if (!sheet) {
       return {
         id: null,
+        version: 0,
         employee,
         ...(await this.newWeek(db, { companyId, employeeId }, day)),
         status: 'draft',
@@ -122,6 +125,7 @@ export class TimesheetsService {
     const entries = sheet.entries.map(toEntry);
     return {
       id: sheet.id,
+      version: sheet.version,
       employee,
       ...stateOf(sheet),
       totalMinutes: entries.reduce((sum, { minutes }) => sum + minutes, 0),
@@ -133,14 +137,14 @@ export class TimesheetsService {
     actor: UserActor,
     employeeId: string,
     day: Day,
-    { entries }: SaveTimesheet,
+    { version, entries }: SaveTimesheet,
   ): Promise<TimesheetDetails> {
     await this.access.assert(actor, 'timesheet.submit', employeeId);
     const { companyId, today } = actor;
     const whose = { companyId, employeeId };
     await this.prisma.transaction(async (tx) => {
       const sheet = await this.open(tx, whose, day, today);
-      if (sheet.status !== 'draft') throw new ConflictException(REASONS[sheet.status]);
+      assertDraft(sheet, version);
       const employment = await this.people.employment(companyId, employeeId, tx);
       assertDays(entries, sheet, employment, today);
       await tx.timesheetEntry.deleteMany({ where: { companyId, timesheetId: sheet.id } });
@@ -152,16 +156,22 @@ export class TimesheetsService {
           day: toDate(entry.day),
         })),
       });
+      await tx.timesheet.update({ where: { id: sheet.id }, data: { version: version + 1 } });
     });
     return this.read(actor, employeeId, day);
   }
 
-  async submit(actor: UserActor, employeeId: string, day: Day): Promise<TimesheetDetails> {
+  async submit(
+    actor: UserActor,
+    employeeId: string,
+    day: Day,
+    { version }: SubmitTimesheet,
+  ): Promise<TimesheetDetails> {
     await this.access.assert(actor, 'timesheet.submit', employeeId);
     const { companyId } = actor;
     await this.prisma.transaction(async (tx) => {
       const sheet = await this.lock(tx, { companyId, employeeId }, day);
-      if (sheet && sheet.status !== 'draft') throw new ConflictException(REASONS[sheet.status]);
+      if (sheet) assertDraft(sheet, version);
       const entries = await tx.timesheetEntry.count({
         where: { companyId, timesheetId: { in: sheet ? [sheet.id] : [] } },
       });
@@ -274,7 +284,7 @@ export class TimesheetsService {
     day: Day,
   ): Promise<LockedSheet | null> {
     const [sheet] = await tx.$queryRaw<LockedSheet[]>`
-      SELECT id, week_start::text AS "from", week_end::text AS "to", status::text
+      SELECT id, week_start::text AS "from", week_end::text AS "to", status::text, version
       FROM timesheets
       WHERE company_id = ${companyId}::uuid AND employee_id = ${employeeId}::uuid
         AND week_start <= ${day}::date AND week_end > ${day}::date
@@ -303,6 +313,12 @@ const REASONS = {
   approved: 'This week has been approved, so it cannot be changed any more',
   rejected: 'This week was rejected. Recall it to change something',
 } as const;
+
+function assertDraft(sheet: LockedSheet, version: number): void {
+  if (sheet.status !== 'draft') throw new ConflictException(REASONS[sheet.status]);
+  if (sheet.version === version) return;
+  throw new ConflictException('This week was changed somewhere else. Load it again first');
+}
 
 function assertDays(entries: TimeEntry[], week: Week, employment: DayRange, today: Day): void {
   for (const { day } of entries) {

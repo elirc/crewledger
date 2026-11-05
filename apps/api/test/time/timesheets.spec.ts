@@ -2,10 +2,11 @@ import type { TimesheetList } from '@crewledger/contracts';
 import { startApp, type TestApp } from '../app';
 import { boxOf, decide, fernhill, stepFor, type Fernhill } from '../approvals/fernhill';
 import { overtakenBy } from '../overtaken';
-import { answer, at, recall, save, submit, urlOf, weekOf, work } from './helpers';
+import { answer, at, put, recall, save, send, submit, urlOf, weekOf, work } from './helpers';
 
 // Friday. The week began on Monday the 26th.
 const FRIDAY = '2026-10-30T15:00:00Z';
+const SUNDAY = '2026-11-01T15:00:00Z';
 const MON = '2026-10-26';
 const TUE = '2026-10-27';
 const FRI = '2026-10-30';
@@ -34,6 +35,7 @@ describe('timesheets', () => {
       const week = await weekOf(f.petra, '2026-10-28');
       expect(week).toEqual({
         id: null,
+        version: 0,
         employee: { id: f.petra.employee.id, name: expect.stringMatching(/^Petra /) },
         from: MON,
         to: '2026-11-02',
@@ -60,14 +62,46 @@ describe('timesheets', () => {
       expect((await save(f.petra, MON, [])).entries).toEqual([]);
     });
 
+    it('does not let an old screen wipe out newer time', async () => {
+      const onTheComputer = await save(f.petra, MON, [work(MON)]);
+      const onThePhone = await save(f.petra, MON, [work(MON), work(TUE)]);
+      expect(onThePhone.version).toBeGreaterThan(onTheComputer.version);
+
+      const { version } = onTheComputer;
+      const res = await f.petra.client
+        .put(urlOf(f.petra, MON))
+        .send({ version, entries: [work(MON), work(FRI)] })
+        .expect(409);
+      expect(res.body.detail).toMatch(/^This week was changed somewhere else/);
+      expect(await weekOf(f.petra, MON)).toEqual(onThePhone);
+    });
+
+    it('keeps one of two changes that are sent at once, and refuses the other', async () => {
+      const { version } = await save(f.petra, MON, [work(MON)]);
+      const answers = await Promise.all(
+        [60, 90].map((minutes) =>
+          f.petra.client.put(urlOf(f.petra, MON)).send({ version, entries: [work(MON, minutes)] }),
+        ),
+      );
+      expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+      const kept = answers.find(({ status }) => status === 200)!.body;
+      expect((await weekOf(f.petra, MON)).totalMinutes).toBe(kept.totalMinutes);
+    });
+
     it('takes 24 hours a day at most, and nothing it cannot read', async () => {
       await save(f.petra, MON, [work(MON, 1_000), work(MON, 440)]);
       const tooMuch = [work(MON, 1_000), work(MON, 441)];
-      const res = await f.petra.client.put(urlOf(f.petra, MON)).send({ entries: tooMuch });
+      const res = await put(f.petra, MON, tooMuch);
       expect(res.status).toBe(400);
       expect(res.body.detail).toBe('2026-10-26 has more than 24 hours');
 
-      for (const body of [{}, { entries: [work(MON, 0)] }, { entries: [], status: 'approved' }]) {
+      const { version } = await weekOf(f.petra, MON);
+      for (const body of [
+        { version },
+        { entries: [] },
+        { version, entries: [work(MON, 0)] },
+        { version, entries: [], status: 'approved' },
+      ]) {
         await f.petra.client.put(urlOf(f.petra, MON)).send(body).expect(400);
       }
       await f.petra.client.get(urlOf(f.petra, '2026-02-30')).expect(400);
@@ -79,16 +113,17 @@ describe('timesheets', () => {
         where: { id: f.companyId },
         data: { timeZone: 'America/Chicago' },
       });
-      const put = (day: string) =>
-        f.petra.client.put(urlOf(f.petra, day)).send({ entries: [work(day)] });
+      const enter = (day: string) => put(f.petra, day, [work(day)]);
       // Four in the morning in London, and still Friday evening in Chicago.
       at(t, '2026-10-31T04:00:00Z');
-      await put(FRI).expect(200);
-      expect((await put('2026-10-31').expect(400)).body.detail).toBe('2026-10-31 is still to come');
-      await put('2026-11-02').expect(400);
+      expect((await enter(FRI)).status).toBe(200);
+      const early = await enter('2026-10-31');
+      expect(early.status).toBe(400);
+      expect(early.body.detail).toBe('2026-10-31 is still to come');
+      expect((await enter('2026-11-02')).status).toBe(400);
 
       at(t, '2026-10-31T05:00:00Z');
-      await put('2026-10-31').expect(200);
+      expect((await enter('2026-10-31')).status).toBe(200);
       expect(await t.prisma.timesheet.count()).toBe(1);
     });
 
@@ -98,14 +133,15 @@ describe('timesheets', () => {
         where: { id: nia.employee.id },
         data: { startDate: new Date(TUE) },
       });
-      const put = (day: string, entryDay = day) =>
-        nia.client.put(urlOf(nia, day)).send({ entries: [work(entryDay)] });
+      const enter = (day: string, entryDay = day) => put(nia, day, [work(entryDay)]);
 
-      await put(TUE).expect(200);
-      expect((await put(MON).expect(400)).body.detail).toBe('You are not employed on 2026-10-26');
-      await put(TUE, '2026-10-25').expect(400);
+      expect((await enter(TUE)).status).toBe(200);
+      const early = await enter(MON);
+      expect(early.status).toBe(400);
+      expect(early.body.detail).toBe('You are not employed on 2026-10-26');
+      expect((await enter(TUE, '2026-10-25')).status).toBe(400);
       // The week before she started.
-      await put('2026-10-22').expect(400);
+      expect((await enter('2026-10-22')).status).toBe(400);
       expect(await t.prisma.timesheet.count()).toBe(1);
     });
 
@@ -117,7 +153,7 @@ describe('timesheets', () => {
           tx.timesheet.create({
             data: { companyId: f.companyId, employeeId: f.petra.employee.id, ...week },
           }),
-        () => f.petra.client.put(urlOf(f.petra, TUE)).send({ entries: [work(TUE)] }),
+        () => f.petra.client.put(urlOf(f.petra, TUE)).send({ version: 0, entries: [work(TUE)] }),
       );
       expect(res.status).toBe(200);
       expect(await t.prisma.timesheet.count()).toBe(1);
@@ -125,13 +161,16 @@ describe('timesheets', () => {
   });
 
   describe('approval', () => {
-    beforeEach(() => save(f.petra, MON, [work(MON), work(TUE)]));
+    beforeEach(async () => {
+      at(t, SUNDAY);
+      await save(f.petra, MON, [work(MON), work(TUE)]);
+    });
 
     it('goes to the manager, and the week is closed until then', async () => {
       const sent = await submit(f.petra, MON);
       expect(sent).toMatchObject({
         status: 'submitted',
-        submittedAt: new Date(FRIDAY).toISOString(),
+        submittedAt: new Date(SUNDAY).toISOString(),
       });
       const { items } = await boxOf(f.hana, 'waiting');
       expect(items).toHaveLength(1);
@@ -142,9 +181,18 @@ describe('timesheets', () => {
         link: `/timesheets/${f.petra.employee.id}/2026-10-26`,
       });
 
-      await f.petra.client.put(urlOf(f.petra, MON)).send({ entries: [] }).expect(409);
-      await f.petra.client.post(`${urlOf(f.petra, MON)}/submit`).expect(409);
+      expect((await put(f.petra, MON, [])).status).toBe(409);
+      expect((await send(f.petra, MON)).status).toBe(409);
       expect(await weekOf(f.petra, MON)).toEqual(sent);
+    });
+
+    it('is about what the person has seen', async () => {
+      const { version } = await weekOf(f.petra, MON);
+      await save(f.petra, MON, [work(MON)]);
+      const url = `${urlOf(f.petra, MON)}/submit`;
+      await f.petra.client.post(url).send({ version }).expect(409);
+      await f.petra.client.post(url).expect(400);
+      expect((await weekOf(f.petra, MON)).status).toBe('draft');
     });
 
     it('makes the week final, and says so once', async () => {
@@ -171,9 +219,9 @@ describe('timesheets', () => {
         },
       ]);
 
-      await f.petra.client.put(urlOf(f.petra, MON)).send({ entries: [] }).expect(409);
+      expect((await put(f.petra, MON, [])).status).toBe(409);
       await f.petra.client.post(`${urlOf(f.petra, MON)}/recall`).expect(409);
-      await f.petra.client.post(`${urlOf(f.petra, MON)}/submit`).expect(409);
+      expect((await send(f.petra, MON)).status).toBe(409);
       expect(await weekOf(f.petra, MON)).toMatchObject({ status: 'approved', totalMinutes: 960 });
     });
 
@@ -181,7 +229,7 @@ describe('timesheets', () => {
       await submit(f.petra, MON);
       await answer(t, f.hana, 'reject');
       expect((await weekOf(f.petra, MON)).status).toBe('rejected');
-      await f.petra.client.put(urlOf(f.petra, MON)).send({ entries: [] }).expect(409);
+      expect((await put(f.petra, MON, [])).status).toBe(409);
 
       expect(await recall(f.petra, MON)).toMatchObject({ status: 'draft', submittedAt: null });
       await save(f.petra, MON, [work(MON), work(TUE, 540)]);
@@ -216,27 +264,31 @@ describe('timesheets', () => {
     });
 
     it('keeps out a change that was on its way when the week was submitted', async () => {
-      const { id } = await weekOf(f.petra, MON);
+      const { id, version } = await weekOf(f.petra, MON);
       const res = await overtakenBy(
         t.prisma,
         (tx) => tx.timesheet.update({ where: { id: id! }, data: { status: 'approved' } }),
-        () => f.petra.client.put(urlOf(f.petra, MON)).send({ entries: [work(MON, 1_440)] }),
+        () =>
+          f.petra.client.put(urlOf(f.petra, MON)).send({ version, entries: [work(MON, 1_440)] }),
       );
       expect(res.status).toBe(409);
       expect((await weekOf(f.petra, MON)).totalMinutes).toBe(960);
     });
 
     it('needs something to approve', async () => {
-      await f.petra.client.post(`${urlOf(f.petra, '2026-10-19')}/submit`).expect(400);
+      expect((await send(f.petra, '2026-10-19')).status).toBe(400);
       await f.petra.client.post(`${urlOf(f.petra, '2026-10-19')}/recall`).expect(409);
       await save(f.petra, '2026-10-19', []);
-      await f.petra.client.post(`${urlOf(f.petra, '2026-10-19')}/submit`).expect(400);
+      expect((await send(f.petra, '2026-10-19')).status).toBe(400);
       expect(await t.prisma.approvalRequest.count()).toBe(0);
     });
   });
 
   describe('who may see and do what', () => {
-    beforeEach(() => save(f.petra, MON, [work(MON)]));
+    beforeEach(async () => {
+      at(t, SUNDAY);
+      await save(f.petra, MON, [work(MON)]);
+    });
 
     it('is read by the managers above, HR and payroll', async () => {
       const luis = await f.person('Luis', f.hana);
@@ -256,13 +308,17 @@ describe('timesheets', () => {
 
     it('is changed by nobody but the person', async () => {
       const other = await fernhill(t);
-      const send = async ({ client }: { client: typeof f.hana.client }, status: number) => {
-        await client.put(urlOf(f.petra, MON)).send({ entries: [] }).expect(status);
-        await client.post(`${urlOf(f.petra, MON)}/submit`).expect(status);
+      const { version } = await weekOf(f.petra, MON);
+      const tryAll = async ({ client }: { client: typeof f.hana.client }, status: number) => {
+        await client.put(urlOf(f.petra, MON)).send({ version, entries: [] }).expect(status);
+        await client
+          .post(`${urlOf(f.petra, MON)}/submit`)
+          .send({ version })
+          .expect(status);
         await client.post(`${urlOf(f.petra, MON)}/recall`).expect(status);
       };
-      for (const person of [f.hana, f.sol, f.greta, f.ines]) await send(person, 403);
-      await send(other.greta, 404);
+      for (const person of [f.hana, f.sol, f.greta, f.ines]) await tryAll(person, 403);
+      await tryAll(other.greta, 404);
       expect(await weekOf(f.petra, MON)).toMatchObject({ status: 'draft', totalMinutes: 480 });
     });
 

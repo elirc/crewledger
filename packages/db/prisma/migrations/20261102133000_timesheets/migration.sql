@@ -15,6 +15,7 @@ CREATE TABLE "timesheets" (
     "week_start" DATE NOT NULL,
     "week_end" DATE NOT NULL,
     "status" "timesheet_status" NOT NULL DEFAULT 'draft',
+    "version" INTEGER NOT NULL DEFAULT 0,
     "submitted_at" TIMESTAMPTZ(3),
     "decided_at" TIMESTAMPTZ(3),
     "approval_request_id" UUID,

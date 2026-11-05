@@ -18,13 +18,26 @@ export const work = (day: string, minutes = 480, rest: Partial<TimeEntry> = {}):
   ...rest,
 });
 
+/** What the page sends after it has loaded the week. */
+export async function put(person: Person, day: string, entries: TimeEntry[]) {
+  const { version } = await weekOf(person, day);
+  return person.client.put(urlOf(person, day)).send({ version, entries });
+}
+
 export async function save(person: Person, day: string, entries: TimeEntry[]) {
-  const res = await person.client.put(urlOf(person, day)).send({ entries }).expect(200);
+  const res = await put(person, day, entries);
+  expect(res.status).toBe(200);
   return res.body as TimesheetDetails;
 }
 
+export async function send(person: Person, day: string) {
+  const { version } = await weekOf(person, day);
+  return person.client.post(`${urlOf(person, day)}/submit`).send({ version });
+}
+
 export async function submit(person: Person, day: string) {
-  const res = await person.client.post(`${urlOf(person, day)}/submit`).expect(200);
+  const res = await send(person, day);
+  expect(res.status).toBe(200);
   return res.body as TimesheetDetails;
 }
 

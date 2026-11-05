@@ -33,13 +33,21 @@ export interface TimesheetSummary {
 export interface TimesheetDetails extends Omit<TimesheetSummary, 'id'> {
   /** Null for a week in which nothing has been saved yet. */
   id: string | null;
+  /** Goes up with every save. Send it back, so that nobody overwrites what they have not seen. */
+  version: number;
   /** In the order of the days. */
   entries: TimeEntry[];
 }
 
 /** Takes the place of everything that was in the week. Only drafts can be saved. */
 export interface SaveTimesheet {
+  /** Of the week that you changed. When someone has saved it since, the answer is a 409. */
+  version: number;
   entries: TimeEntry[];
+}
+
+export interface SubmitTimesheet {
+  version: number;
 }
 
 export interface TimesheetQuery {

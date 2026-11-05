@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type {
   SaveTimesheet,
+  SubmitTimesheet,
   TimeEntry,
   TimeEntryKind,
   TimesheetQuery,
@@ -45,7 +46,7 @@ export function parseWeekParams(params: Record<string, unknown>): {
 
 /** For `PUT /timesheets/:employeeId/:week`. */
 export function parseSaveTimesheet(body: unknown): SaveTimesheet {
-  const { entries } = fieldsOf(body, 'The body', ['entries']);
+  const { version, entries } = fieldsOf(body, 'The body', ['version', 'entries']);
   if (!Array.isArray(entries)) refuse('entries must be a list');
   if (entries.length > MAX_ENTRIES) refuse(`Use at most ${MAX_ENTRIES} entries for a week`);
   const parsed = entries.map((entry, index) => parseEntry(entry, `Entry ${index + 1}`));
@@ -56,7 +57,13 @@ export function parseSaveTimesheet(body: unknown): SaveTimesheet {
     if (total > MINUTES_A_DAY) refuse(`${day} has more than 24 hours`);
     minutesOn.set(day, total);
   }
-  return { entries: parsed };
+  return { version: parseVersion(version), entries: parsed };
+}
+
+/** For `POST /timesheets/:employeeId/:week/submit`. */
+export function parseSubmitTimesheet(body: unknown): SubmitTimesheet {
+  const { version } = fieldsOf(body, 'The body', ['version']);
+  return { version: parseVersion(version) };
 }
 
 function parseEntry(value: unknown, name: string): TimeEntry {
@@ -73,6 +80,13 @@ function parseEntry(value: unknown, name: string): TimeEntry {
     kind: parseOneOf(KINDS, kind, `${name}: kind`),
     note: parseNote(note, name),
   };
+}
+
+function parseVersion(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    refuse('version must be the one that came with the week');
+  }
+  return value;
 }
 
 function parseNote(value: unknown, name: string): string | null {

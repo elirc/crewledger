@@ -161,6 +161,10 @@ export class TimesheetsService {
     return this.read(actor, employeeId, day);
   }
 
+  /**
+   * Not before the last day, because an approved week is closed and nobody could add the rest.
+   * Someone who leaves during the week submits it on their own last day.
+   */
   async submit(
     actor: UserActor,
     employeeId: string,
@@ -168,7 +172,7 @@ export class TimesheetsService {
     { version }: SubmitTimesheet,
   ): Promise<TimesheetDetails> {
     await this.access.assert(actor, 'timesheet.submit', employeeId);
-    const { companyId } = actor;
+    const { companyId, today } = actor;
     await this.prisma.transaction(async (tx) => {
       const sheet = await this.lock(tx, { companyId, employeeId }, day);
       if (sheet) assertDraft(sheet, version);
@@ -177,6 +181,11 @@ export class TimesheetsService {
       });
       if (!sheet || entries === 0) {
         throw new BadRequestException('Enter your time first. There is nothing to approve yet');
+      }
+      const employment = await this.people.employment(companyId, employeeId, tx);
+      const lastDay = addDays(intersect(employment, sheet)?.to ?? sheet.to, -1);
+      if (today < lastDay) {
+        throw new BadRequestException(`You can submit this week on ${lastDay}, its last day`);
       }
 
       const names = await this.people.names(companyId, [employeeId], tx);

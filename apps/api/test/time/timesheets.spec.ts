@@ -186,6 +186,36 @@ describe('timesheets', () => {
       expect(await weekOf(f.petra, MON)).toEqual(sent);
     });
 
+    it('waits for the last day, because nobody can add to an approved week', async () => {
+      at(t, FRIDAY);
+      const early = await send(f.petra, MON);
+      expect(early.status).toBe(400);
+      expect(early.body.detail).toBe('You can submit this week on 2026-11-01, its last day');
+      expect(await t.prisma.approvalRequest.count()).toBe(0);
+
+      at(t, '2026-10-31T15:00:00Z');
+      await save(f.petra, MON, [work(MON), work(TUE), work('2026-10-31')]);
+      expect((await send(f.petra, MON)).status).toBe(400);
+      at(t, SUNDAY);
+      await submit(f.petra, MON);
+      await answer(t, f.hana, 'approve');
+      expect(await weekOf(f.petra, MON)).toMatchObject({ status: 'approved', totalMinutes: 1_440 });
+    });
+
+    it('can start on the last day of someone who leaves during the week', async () => {
+      await t.prisma.employee.update({
+        where: { id: f.petra.employee.id },
+        // The first day on which she does not work here any more.
+        data: { endDate: new Date('2026-10-29') },
+      });
+      at(t, '2026-10-27T15:00:00Z');
+      const early = await send(f.petra, MON);
+      expect(early.status).toBe(400);
+      expect(early.body.detail).toMatch(/2026-10-28, its last day$/);
+      at(t, '2026-10-28T15:00:00Z');
+      expect(await submit(f.petra, MON)).toMatchObject({ status: 'submitted' });
+    });
+
     it('is about what the person has seen', async () => {
       const { version } = await weekOf(f.petra, MON);
       await save(f.petra, MON, [work(MON)]);

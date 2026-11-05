@@ -63,6 +63,8 @@ model Employee {
   leaveRequests LeaveRequest[]
   paySchedules  PayScheduleAssignment[]
   timesheets    Timesheet[]
+  payDetails    PayDetails[]
+  bankAccounts  BankAccount[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])
@@ -140,4 +142,23 @@ model CompensationRecord {
 
   @@index([companyId, employeeId])
   @@map("compensation_records")
+}
+
+/// Where someone's pay goes. A change adds a row, so that we know which account was used when.
+model BankAccount {
+  id           String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  employeeId   String    @map("employee_id") @db.Uuid
+  holder       String
+  /// Always TEST-########. Never store a real one.
+  number       String
+  recordedAt   DateTime  @map("recorded_at") @db.Timestamptz(3)
+  recordedBy   String    @map("recorded_by") @db.Uuid
+  /// Null for the one in use.
+  supersededAt DateTime? @map("superseded_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [companyId, employeeId], references: [companyId, id])
+
+  @@index([companyId, employeeId])
+  @@map("bank_accounts")
 }

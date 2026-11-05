@@ -55,11 +55,13 @@ export const payPeriodSchema = z.object({
 });
 export type PayPeriodDetails = z.infer<typeof payPeriodSchema>;
 
-/** Counts from the first day until the next change, and replaces what was planned for later. */
+/** Counts from the first day on. */
 export const payScheduleChangeSchema = z.strictObject({
   /** Null for someone who is not paid through Crewledger. */
   scheduleId: idSchema.nullable(),
   effectiveFrom: daySchema,
+  /** Needed when there is another change on a later day, because this one takes its place. */
+  replacesLater: z.boolean().optional(),
 });
 export type PayScheduleChange = z.infer<typeof payScheduleChangeSchema>;
 
@@ -71,3 +73,14 @@ export const payScheduleEntrySchema = z.object({
   effectiveTo: z.string().nullable(),
 });
 export type PayScheduleEntry = z.infer<typeof payScheduleEntrySchema>;
+
+export const payScheduleChangedSchema = z.object({
+  /** Newest first. */
+  items: z.array(payScheduleEntrySchema),
+  /**
+   * Periods of the new schedule that were paid while this person was on none. Show them, because
+   * the person gets nothing for those days until someone makes a correction.
+   */
+  missedPeriods: z.array(payPeriodSchema),
+});
+export type PayScheduleChanged = z.infer<typeof payScheduleChangedSchema>;

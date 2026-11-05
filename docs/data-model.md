@@ -190,8 +190,15 @@ new pay day counts for the periods that have not started yet.
 `pay_schedule_assignments` says which schedule pays someone, with the same dates as the tables
 about [facts that change](#effective-dating). It can change in the middle of a period. Each
 schedule then pays the days on which someone was on it, so a run has to look at the days of the
-assignment as well as at those of the employment. Days whose pay day has come cannot go to
-another schedule, because they would be paid twice.
+assignment as well as at those of the employment.
+
+Days can only go from one schedule to another while both still have to pay them. If the old one
+has paid, they would be paid twice, and if the new one has, not at all. Someone who was on no
+schedule can be put on one for any day of the employment. The periods that it has paid by then
+need a correction run, and the API names them in its answer and in the audit log.
+
+For now a period counts as paid when its pay day comes. The money is decided earlier, when a run
+is finalised, so this check has to look at the runs before the first one can be finalised.
 
 ### Payslips
 

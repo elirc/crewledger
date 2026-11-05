@@ -9,6 +9,7 @@ import {
   type PayPeriodDetails,
   type PayPeriodQuery,
   type PayScheduleChange,
+  type PayScheduleChanged,
   type PayScheduleDetails,
   type PayScheduleEntry,
   type UpdatePaySchedule,
@@ -67,11 +68,11 @@ export class PaySchedulesController {
 
   @Post('employees/:id/pay-schedule-changes')
   @HttpCode(200)
-  async assign(
+  assign(
     @CurrentUser() actor: UserActor,
     @Param('id', zod(idSchema)) id: string,
     @Body(zod(payScheduleChangeSchema)) body: PayScheduleChange,
-  ): Promise<{ items: PayScheduleEntry[] }> {
-    return { items: await this.assignments.change(actor, id, body) };
+  ): Promise<PayScheduleChanged> {
+    return this.assignments.change(actor, id, body);
   }
 }

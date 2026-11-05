@@ -1,7 +1,10 @@
 import type { PayPeriodDetails } from '@crewledger/contracts';
 import { toDate, toDay } from '@crewledger/dates';
+import type { Db } from '@crewledger/db';
+import { PaySchedulesService } from '../../src/modules/payroll/pay-schedules.service';
 import { EventRegistry } from '../../src/platform/events';
 import { startApp, type TestApp } from '../app';
+import { overtakenBy } from '../overtaken';
 import { addSchedule, itIs, signIn, type Client } from './helpers';
 
 const url = '/api/app/pay-schedules';
@@ -75,7 +78,9 @@ describe('pay schedules', () => {
     expect(await periodsOf(id)).toHaveLength(14);
 
     itIs(t, '2027-02-10');
-    await Promise.all([runJob(), runJob()]);
+    const extend = () => t.app.get(PaySchedulesService).extend(companyId, id, '2027-02-10');
+    const added = await Promise.all([extend(), extend()]);
+    expect(added.sort()).toEqual([0, 3]);
     const periods = await periodsOf(id);
     expect(periods).toHaveLength(17);
     expect(periods.at(-1)).toEqual(['2028-02-01', '2028-03-01', '2028-02-29']);
@@ -100,6 +105,15 @@ describe('pay schedules', () => {
       where: { action: 'pay_schedule.updated' },
     });
     expect(audited!.details).toEqual({ from: { name: 'Monthly', payDayOffset: 0 }, to: change });
+  });
+
+  it('get the new pay day when it changes while the job is running', async () => {
+    const id = await addSchedule(payroll);
+    itIs(t, '2027-02-10');
+    const change = (tx: Db) => tx.paySchedule.update({ where: { id }, data: { payDayOffset: 5 } });
+    await overtakenBy(t.prisma, change, runJob);
+    // The 5th of March is a Sunday.
+    expect((await periodsOf(id)).at(-1)).toEqual(['2028-02-01', '2028-03-01', '2028-03-03']);
   });
 
   it('start on a day that works, and have a name of their own', async () => {

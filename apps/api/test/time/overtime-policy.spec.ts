@@ -99,7 +99,9 @@ describe('the overtime policy of a company', () => {
     for (const body of [
       withoutDay,
       policy('9 November'),
-      policy('2026-11-09', { weeklyThresholdMinutes: 0 }),
+      // Forty hours, by someone who did not see that it is in minutes.
+      policy('2026-11-09', { weeklyThresholdMinutes: 40 }),
+      policy('2026-11-09', { weeklyThresholdMinutes: 599 }),
       policy('2026-11-09', { weeklyThresholdMinutes: 10_081 }),
       policy('2026-11-09', { dailyMinimumMinutes: -1 }),
       policy('2026-11-09', { dailyMinimumMinutes: 7.5 }),

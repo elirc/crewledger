@@ -15,6 +15,8 @@ const KINDS: readonly TimeEntryKind[] = ['work', 'rest_day'];
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const MINUTES_A_DAY = 24 * 60;
 const DAYS_A_WEEK = 7;
+/** Ten hours, so that nobody gets a week of overtime because an admin typed 40 and meant hours. */
+const MIN_THRESHOLD = 600;
 /** More than anyone needs for a week, and not enough to keep us busy. */
 const MAX_ENTRIES = 100;
 const MAX_NOTE = 500;
@@ -80,7 +82,7 @@ export function parseOvertimePolicy(body: unknown): SaveOvertimePolicy {
     weeklyThresholdMinutes: parseMinutes(
       weeklyThresholdMinutes,
       'weeklyThresholdMinutes',
-      1,
+      MIN_THRESHOLD,
       DAYS_A_WEEK * MINUTES_A_DAY,
     ),
     dailyMinimumMinutes: parseMinutes(dailyMinimumMinutes, 'dailyMinimumMinutes', 0, MINUTES_A_DAY),

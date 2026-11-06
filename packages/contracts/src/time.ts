@@ -80,7 +80,7 @@ export interface OvertimePolicy {
    * company has until it chooses its own.
    */
   from: string | null;
-  /** What someone works in a week before the rest is overtime. */
+  /** What someone works in a week before the rest is overtime. At least 600, which is 10 hours. */
   weeklyThresholdMinutes: number;
   /** Overtime of less than this on a day is regular time. From this on, all of it counts. */
   dailyMinimumMinutes: number;

@@ -231,14 +231,19 @@ one, which means the standard rate as well.
 
 A change of one field keeps the other as it is on every day, also where it is planned to change
 later. For the whole of a period, a run uses what counts on the last day in it on which someone
-is employed.
+is employed. So when a period is paid before it is over, people can choose another rate from the
+next one on.
 
 ### Bank accounts
 
 Someone has one `bank_accounts` row in use, and a partial unique index enforces it. A new account
-adds a row and marks the old one `superseded_at`, so that we can tell where a payment went. It
-counts from that moment on and has no effective date. A bank file uses the account that is in use
-when it is written. The number is in no event, audit entry or error message.
+adds a row and marks the old one `superseded_at`. It counts from that moment on and has no
+effective date. The number is in no event, audit entry or error message.
+
+A bank file has to use the accounts that were in use when the run was approved. If one of them has
+changed since then, finalising stops and says whose. Otherwise the approval would say nothing about
+where the money goes. A payment keeps the ID of the row that it used, because the times alone
+cannot always tell.
 
 ### Payslips
 

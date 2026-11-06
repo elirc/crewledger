@@ -26,17 +26,22 @@ export class BankAccountsService {
     const { companyId } = actor;
     const row = await inUse(this.prisma.client, { companyId, employeeId });
     if (!row) return { account: null };
-    // Whoever gets into someone's session must not be able to copy the number.
-    const seesAll = this.access.coversCompany(actor, 'bank_account.read');
-    return {
-      account: { holder: row.holder, number: seesAll ? row.number : lastFour(row.number) },
-    };
+    if (this.seesAll(actor) && employeeId !== actor.employeeId) {
+      // Before they get it, the same as for a document that shows what others may not see.
+      await this.prisma.transaction((tx) => {
+        const target = { type: 'employee', id: employeeId, companyId };
+        return this.audit.record(tx, actor, 'bank_account.read', target);
+      });
+    }
+    return { account: this.shownTo(actor, row) };
   }
 
   /**
-   * Replaces the account from now on. The old row stays, so that we can tell which account a
-   * payment went to. Changing this is the easiest way to steal a salary, so everyone who has to
-   * notice gets to know that it happened, and never the number.
+   * Replaces the account from now on. The old row stays for the payments that went to it. They
+   * have to keep its ID, because a bank file can read it just before a change is committed.
+   *
+   * Changing this is the easiest way to steal a salary, so everyone who has to notice gets to
+   * know that it happened, and never the number.
    */
   async update(
     actor: UserActor,
@@ -67,7 +72,16 @@ export class BankAccountsService {
       await this.audit.record(tx, actor, 'bank_account.changed', target, { fields });
       await this.outbox.publish(tx, companyId, 'bank_account.changed', { employeeId, changedBy });
     });
-    return this.read(actor, employeeId);
+    return { account: this.shownTo(actor, account) };
+  }
+
+  /** Whoever gets into someone's session must not be able to copy the number. */
+  private shownTo(actor: UserActor, { holder, number }: UpdateBankAccount): UpdateBankAccount {
+    return { holder, number: this.seesAll(actor) ? number : lastFour(number) };
+  }
+
+  private seesAll(actor: UserActor): boolean {
+    return this.access.coversCompany(actor, 'bank_account.read');
   }
 }
 

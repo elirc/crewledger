@@ -43,6 +43,9 @@ const UPPER_BANDS: readonly Band[] = [
  * The numbers of docs/payroll/specification.md, oldest first. When a rule changes, add a
  * scheme with its own first day. Editing one would change what past periods are worth, and
  * with that every correction to them.
+ *
+ * A scheme with a lower highest pension rate needs more than that. People have chosen their rate
+ * without an end, and the calculator refuses one that is too high from the first day on.
  */
 export const SCHEMES: readonly Scheme[] = [
   {

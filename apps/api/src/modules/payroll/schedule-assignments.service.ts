@@ -138,6 +138,27 @@ async function assertPayDaysToCome(
   );
 }
 
+/**
+ * Today, or the day after a period that has been paid before it is over. What counts for the whole
+ * of a period cannot change on its last days any more. "Paid" means the same as above, and has to
+ * become a look at the runs together with it.
+ */
+export async function firstUnpaidDay(
+  tx: Db,
+  { companyId, employeeId }: Whose,
+  today: Day,
+): Promise<Day> {
+  const [paid] = await tx.$queryRaw<{ until: Day | null }[]>`
+    SELECT max(p.end_date)::text AS until
+    FROM pay_schedule_assignments a
+    JOIN pay_periods p ON p.company_id = a.company_id AND p.schedule_id = a.schedule_id
+    WHERE a.company_id = ${companyId}::uuid AND a.employee_id = ${employeeId}::uuid
+      AND a.superseded_at IS NULL
+      AND p.pay_date <= ${today}::date AND p.end_date > ${today}::date
+      AND daterange(a.effective_from, a.effective_to) && daterange(p.start_date, p.end_date)`;
+  return paid?.until ?? today;
+}
+
 /** A change counts from its first day on, so it would take a later one away. */
 function assertNothingLater(
   rows: Awaited<ReturnType<DatedTable<AssignmentFact>['rows']>>,

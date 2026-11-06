@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { PayDetailsChange, PayDetailsOverview, PensionChoice } from '@crewledger/contracts';
 import { contains, intersect, type Day, type DayRange } from '@crewledger/dates';
-import { schemeFor } from '@crewledger/payroll-calc';
+import type { Db } from '@crewledger/db';
+import { SCHEMES, schemeFor } from '@crewledger/payroll-calc';
 import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
@@ -15,8 +16,10 @@ import {
   lockEmployment,
   withinEmployment,
   type DatedTable,
+  type Whose,
 } from '../people';
 import { payDetails, payDetailsFact, type PayDetailsFact } from './dated-tables';
+import { firstUnpaidDay } from './schedule-assignments.service';
 
 /** Someone's levy category and pension rate, on any day. */
 @Injectable()
@@ -42,7 +45,7 @@ export class PayDetailsService {
     };
   }
 
-  /** For the person. Days that have been may be paid already, so only payroll changes those. */
+  /** For the person. Only payroll may change what has been paid already. */
   async choosePension(
     actor: UserActor,
     { pensionRateBps, effectiveFrom, replacesLater }: PensionChoice,
@@ -55,7 +58,17 @@ export class PayDetailsService {
       throw AppError.invalid('starts_in_the_past', message, [{ path: 'effectiveFrom', message }]);
     }
     const days = { from: effectiveFrom, to: null };
-    return this.record(actor, employeeId, { days, fields: { pensionRateBps }, replacesLater });
+    const change = { days, fields: { pensionRateBps }, replacesLater };
+    return this.record(actor, employeeId, change, async (tx, whose) => {
+      const firstDay = await firstUnpaidDay(tx, whose, today);
+      if (effectiveFrom >= firstDay) return;
+      const message = `Choose ${firstDay} or a later day`;
+      throw AppError.conflict(
+        'pay_day_has_come',
+        `The period that is running has been paid, and one rate counts for all of it. ${message}`,
+        [{ path: 'effectiveFrom', message }],
+      );
+    });
   }
 
   /** For payroll admins, also for days that have been. A correction run pays the difference. */
@@ -67,6 +80,9 @@ export class PayDetailsService {
     await this.access.assert(actor, 'pay_details.update', employeeId);
     // The permission covers people's own details too, and nobody chooses their levy category.
     this.access.assertCompany(actor, 'pay_details.update');
+    if (employeeId === actor.employeeId) {
+      throw new AppError(403, 'own_pay_details', 'Someone else has to do this for you');
+    }
     const days = { from: effectiveFrom, to: effectiveTo };
     return this.record(actor, employeeId, { days, fields, replacesLater });
   }
@@ -79,12 +95,14 @@ export class PayDetailsService {
     actor: UserActor,
     employeeId: string,
     { days, fields, replacesLater }: Change,
+    check?: (tx: Db, whose: Whose) => Promise<void>,
   ): Promise<PayDetailsOverview> {
-    const { companyId, today, userId: recordedBy } = actor;
-    assertPensionRate(fields.pensionRateBps, today);
+    const { companyId, userId: recordedBy } = actor;
+    assertPensionRate(fields.pensionRateBps, days.from);
     const whose = { companyId, employeeId };
     await this.prisma.transaction(async (tx) => {
       withinEmployment(await lockEmployment(tx, whose), days);
+      await check?.(tx, whose);
       const table = payDetails(tx);
       const parts = partsOf(days, await table.rows(whose));
       if (!replacesLater) assertNothingLater(parts, fields);
@@ -159,8 +177,11 @@ function assertNothingLater(parts: Part[], fields: Partial<PayDetailsFact>): voi
 }
 
 /** The calculator refuses a higher rate, and then the whole run would stop at this person. */
-function assertPensionRate(rateBps: number | null | undefined, today: Day): void {
-  if (!rateBps || rateBps <= schemeFor(today).pension.maxBps) return;
+function assertPensionRate(rateBps: number | null | undefined, firstDay: Day): void {
+  // Someone may have been here for longer than there are schemes.
+  const oldest = SCHEMES[0]!.validFrom;
+  const { pension } = schemeFor(firstDay < oldest ? oldest : firstDay);
+  if (!rateBps || rateBps <= pension.maxBps) return;
   const message = 'This is above the highest rate';
   throw AppError.invalid('pension_rate_too_high', message, [{ path: 'pensionRateBps', message }]);
 }

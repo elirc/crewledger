@@ -1,7 +1,7 @@
 import type { Day } from '@crewledger/dates';
 import type { Employee } from '@crewledger/db';
 import { startApp, type TestApp } from '../app';
-import { itIs, signIn, type Client } from './helpers';
+import { addSchedule, itIs, signIn, type Client } from './helpers';
 
 describe('pay details', () => {
   let t: TestApp;
@@ -73,6 +73,29 @@ describe('pay details', () => {
     });
   });
 
+  it('let people choose from the next period on when this one has been paid', async () => {
+    const monthly = await addSchedule(payroll);
+    const assign = { scheduleId: monthly, effectiveFrom: '2026-10-01' };
+    await payroll
+      .post(`/api/app/employees/${petra.id}/pay-schedule-changes`)
+      .send(assign)
+      .expect(200);
+    // October ends on a Saturday, and was paid on the Friday.
+    itIs(t, '2026-10-29');
+    await choose(700, '2026-10-29').expect(200);
+    itIs(t, '2026-10-30');
+    for (const day of ['2026-10-30', '2026-10-31']) {
+      expect((await choose(800, day).expect(409)).body).toMatchObject({
+        code: 'pay_day_has_come',
+        errors: [{ path: 'effectiveFrom', message: 'Choose 2026-11-01 or a later day' }],
+      });
+    }
+    await choose(800, '2026-11-01').expect(200);
+    expect(await read()).toMatchObject({
+      items: [entry('A', 800, '2026-11-01'), entry('A', 700, '2026-10-29', '2026-11-01')],
+    });
+  });
+
   it('keep the field that does not change, also where it changes on a later day', async () => {
     await change({ levyCategory: 'B' }, '2027-01-01').expect(200);
     await choose(800, '2026-12-01').expect(200);
@@ -127,9 +150,19 @@ describe('pay details', () => {
     expect(await t.prisma.payDetails.count({ where: { supersededAt: { not: null } } })).toBe(1);
     await change({}, '2026-10-01').expect(422);
     await change({ levyCategory: 'B' }, '2023-12-31').expect(422);
+    // Someone can have started before the first payroll scheme.
+    const { id } = await t.make.employee(companyId, { startDate: '2018-05-01' });
+    const since = { effectiveFrom: '2018-05-01', effectiveTo: null };
+    await payroll
+      .post(`${url(id)}-changes`)
+      .send({ pensionRateBps: 1_500, ...since })
+      .expect(200);
 
     // Company admins read the audit log, so it does not say what changed into what.
-    const audited = await t.prisma.auditEntry.findMany({ orderBy: { id: 'asc' } });
+    const audited = await t.prisma.auditEntry.findMany({
+      where: { targetId: petra.id },
+      orderBy: { id: 'asc' },
+    });
     const days = { effectiveFrom: '2026-10-01', effectiveTo: null };
     expect(audited).toMatchObject([
       { companyId, action: 'pay_details.changed', targetType: 'employee', targetId: petra.id },
@@ -168,8 +201,18 @@ describe('pay details', () => {
     const others = await t.as(await t.make.user(companyId, { employee: hana, roles: [...roles] }));
     await others.get(url()).expect(403);
     await change({ levyCategory: 'B' }, '2026-12-01', null, others).expect(403);
-    // Nobody chooses their own levy category.
+    // Nobody chooses their own levy category, and that goes for payroll admins too.
     await change({ levyCategory: 'B' }, '2026-12-01', null, own).expect(403);
+    const luis = await t.make.employee(companyId);
+    const ownAdmin = await t.as(
+      await t.make.user(companyId, { employee: luis, roles: ['payroll_admin'] }),
+    );
+    const category = { levyCategory: 'B', effectiveFrom: '2026-01-01', effectiveTo: null };
+    const res = await ownAdmin
+      .post(`${url(luis.id)}-changes`)
+      .send(category)
+      .expect(403);
+    expect(res.body.code).toBe('own_pay_details');
 
     const stranger = await signIn(t, (await t.make.company()).id, 'payroll_admin');
     await stranger.get(url()).expect(404);

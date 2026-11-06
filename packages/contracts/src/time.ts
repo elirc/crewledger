@@ -37,6 +37,11 @@ export interface TimesheetDetails extends Omit<TimesheetSummary, 'id'> {
   version: number;
   /** In the order of the days. */
   entries: TimeEntry[];
+  /**
+   * The days of this week that can have entries of the kind `rest_day`. Someone whose normal
+   * shift is on such a day enters it as `work`.
+   */
+  restDays: string[];
 }
 
 /** Takes the place of everything that was in the week. Only drafts can be saved. */
@@ -66,4 +71,31 @@ export interface TimesheetList {
   /** On all pages together. */
   total: number;
   page: number;
+}
+
+/** How a company counts overtime. */
+export interface OvertimePolicy {
+  /**
+   * The weeks that start on this day or later follow these rules. Null for the rules that every
+   * company has until it chooses its own.
+   */
+  from: string | null;
+  /** What someone works in a week before the rest is overtime. */
+  weeklyThresholdMinutes: number;
+  /** Overtime of less than this on a day is regular time. From this on, all of it counts. */
+  dailyMinimumMinutes: number;
+  /** Days on which work can be `rest_day`. 1 is Monday and 7 is Sunday. */
+  restDays: number[];
+}
+
+/** `from` has to be after today, so that no week that exists changes. */
+export interface SaveOvertimePolicy extends OvertimePolicy {
+  from: string;
+}
+
+export interface OvertimePolicies {
+  /** For weeks that start today. */
+  current: OvertimePolicy;
+  /** What will take its place, the next one first. */
+  planned: OvertimePolicy[];
 }

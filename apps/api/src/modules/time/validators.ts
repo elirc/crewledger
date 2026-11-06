@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type {
+  SaveOvertimePolicy,
   SaveTimesheet,
   SubmitTimesheet,
   TimeEntry,
@@ -13,6 +14,7 @@ const STATUSES: readonly TimesheetStatus[] = ['draft', 'submitted', 'approved', 
 const KINDS: readonly TimeEntryKind[] = ['work', 'rest_day'];
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const MINUTES_A_DAY = 24 * 60;
+const DAYS_A_WEEK = 7;
 /** More than anyone needs for a week, and not enough to keep us busy. */
 const MAX_ENTRIES = 100;
 const MAX_NOTE = 500;
@@ -66,17 +68,31 @@ export function parseSubmitTimesheet(body: unknown): SubmitTimesheet {
   return { version: parseVersion(version) };
 }
 
+/** For `PUT /overtime-policy`. */
+export function parseOvertimePolicy(body: unknown): SaveOvertimePolicy {
+  const { from, weeklyThresholdMinutes, dailyMinimumMinutes, restDays } = fieldsOf(
+    body,
+    'The body',
+    ['from', 'weeklyThresholdMinutes', 'dailyMinimumMinutes', 'restDays'],
+  );
+  return {
+    from: parseDay(from, 'from'),
+    weeklyThresholdMinutes: parseMinutes(
+      weeklyThresholdMinutes,
+      'weeklyThresholdMinutes',
+      1,
+      DAYS_A_WEEK * MINUTES_A_DAY,
+    ),
+    dailyMinimumMinutes: parseMinutes(dailyMinimumMinutes, 'dailyMinimumMinutes', 0, MINUTES_A_DAY),
+    restDays: parseWeekdays(restDays, 'restDays'),
+  };
+}
+
 function parseEntry(value: unknown, name: string): TimeEntry {
   const { day, minutes, kind, note } = fieldsOf(value, name, ['day', 'minutes', 'kind', 'note']);
-  if (typeof minutes !== 'number' || !Number.isInteger(minutes)) {
-    refuse(`${name}: minutes must be a whole number`);
-  }
-  if (minutes < 1 || minutes > MINUTES_A_DAY) {
-    refuse(`${name}: minutes must be from 1 to ${MINUTES_A_DAY}`);
-  }
   return {
     day: parseDay(day, `${name}: day`),
-    minutes,
+    minutes: parseMinutes(minutes, `${name}: minutes`, 1, MINUTES_A_DAY),
     kind: parseOneOf(KINDS, kind, `${name}: kind`),
     note: parseNote(note, name),
   };
@@ -95,6 +111,21 @@ function parseNote(value: unknown, name: string): string | null {
   const note = value.trim();
   if (note.length > MAX_NOTE) refuse(`${name}: use at most ${MAX_NOTE} characters in a note`);
   return note === '' ? null : note;
+}
+
+function parseMinutes(value: unknown, name: string, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    refuse(`${name} must be a whole number from ${min} to ${max}`);
+  }
+  return value;
+}
+
+/** Numbers from 1 for Monday to 7 for Sunday, each of them once. */
+function parseWeekdays(value: unknown, name: string): number[] {
+  if (!Array.isArray(value)) refuse(`${name} must be a list`);
+  const days = value.map((day) => parseMinutes(day, name, 1, DAYS_A_WEEK));
+  if (new Set(days).size !== days.length) refuse(`${name} has a day twice`);
+  return days.sort((a, b) => a - b);
 }
 
 /** In small letters, the way PostgreSQL writes them, because we compare IDs. */

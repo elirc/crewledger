@@ -1,4 +1,4 @@
-import { weekOf } from './week';
+import { daysOn, weekOf } from './week';
 
 // 26 October 2026 is a Monday.
 const MONDAY = 1;
@@ -61,5 +61,18 @@ describe('weekOf', () => {
       from: '2026-10-26',
       to: '2026-11-02',
     });
+  });
+});
+
+describe('daysOn', () => {
+  it('finds the days of a week by their number, with 7 for Sunday', () => {
+    const week = { from: '2026-10-26', to: '2026-11-02' };
+    expect(daysOn([6, 7], week)).toEqual(['2026-10-31', '2026-11-01']);
+    expect(daysOn([1], week)).toEqual(['2026-10-26']);
+    expect(daysOn([], week)).toEqual([]);
+  });
+
+  it('leaves out weekdays that a short week does not have', () => {
+    expect(daysOn([3, 7], { from: '2026-11-02', to: '2026-11-05' })).toEqual(['2026-11-04']);
   });
 });

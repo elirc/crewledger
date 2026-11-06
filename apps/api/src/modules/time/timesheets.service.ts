@@ -26,7 +26,8 @@ import { PrismaService } from '../../platform/prisma.service';
 import { ApprovalsService } from '../approvals';
 import { CompaniesService } from '../companies';
 import { PeopleService } from '../people';
-import { weekOf, type Week } from './week';
+import { OvertimePoliciesService } from './overtime-policies.service';
+import { daysOn, weekOf, type Week } from './week';
 
 interface LockedSheet extends Week {
   id: string;
@@ -58,6 +59,7 @@ export class TimesheetsService {
     private readonly approvals: ApprovalsService,
     private readonly companies: CompaniesService,
     private readonly people: PeopleService,
+    private readonly policies: OvertimePoliciesService,
   ) {}
 
   async list(
@@ -111,15 +113,17 @@ export class TimesheetsService {
     const names = await this.people.names(companyId, [employeeId]);
     const employee = { id: employeeId, name: names.get(employeeId)! };
     if (!sheet) {
+      const week = await this.newWeek(db, { companyId, employeeId }, day);
       return {
         id: null,
         version: 0,
         employee,
-        ...(await this.newWeek(db, { companyId, employeeId }, day)),
+        ...week,
         status: 'draft',
         totalMinutes: 0,
         submittedAt: null,
         entries: [],
+        restDays: await this.restDays(db, companyId, week),
       };
     }
     const entries = sheet.entries.map(toEntry);
@@ -130,6 +134,7 @@ export class TimesheetsService {
       ...stateOf(sheet),
       totalMinutes: entries.reduce((sum, { minutes }) => sum + minutes, 0),
       entries,
+      restDays: await this.restDays(db, companyId, weekFrom(sheet)),
     };
   }
 
@@ -147,6 +152,7 @@ export class TimesheetsService {
       assertDraft(sheet, version);
       const employment = await this.people.employment(companyId, employeeId, tx);
       assertDays(entries, sheet, employment, today);
+      assertRestDays(entries, await this.restDays(tx, companyId, sheet));
       await tx.timesheetEntry.deleteMany({ where: { companyId, timesheetId: sheet.id } });
       await tx.timesheetEntry.createMany({
         data: entries.map((entry) => ({
@@ -304,6 +310,11 @@ export class TimesheetsService {
     return sheet ?? null;
   }
 
+  private async restDays(db: Db, companyId: string, week: Week): Promise<Day[]> {
+    const { restDays } = await this.policies.forWeek(db, companyId, week.from);
+    return daysOn(restDays, week);
+  }
+
   /** The week that a day without a timesheet belongs to. */
   private async newWeek(db: Db, whose: Whose, day: Day): Promise<Week> {
     const { weekStartsOn } = await this.companies.details(whose.companyId, db);
@@ -344,6 +355,12 @@ function assertDays(entries: TimeEntry[], week: Week, employment: DayRange, toda
       throw new BadRequestException(`You are not employed on ${day}`);
     }
   }
+}
+
+/** Such time is paid at a higher rate, so people cannot choose it for a normal day. */
+function assertRestDays(entries: TimeEntry[], restDays: Day[]): void {
+  const wrong = entries.find(({ day, kind }) => kind === 'rest_day' && !restDays.includes(day));
+  if (wrong) throw new BadRequestException(`${wrong.day} is not a rest day in your company`);
 }
 
 const weekFrom = ({ weekStart, weekEnd }: Pick<Timesheet, 'weekStart' | 'weekEnd'>): Week => ({

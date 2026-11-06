@@ -57,17 +57,19 @@ describe('timesheets', () => {
         totalMinutes: 0,
         submittedAt: null,
         entries: [],
+        restDays: ['2026-10-31', '2026-11-01'],
       });
       expect(await t.prisma.timesheet.count()).toBe(0);
     });
 
     it('keeps what was saved last, in the order of the days', async () => {
+      at(t, '2026-10-31T15:00:00Z');
       await save(f.petra, FRI, [work(FRI, 60), work(MON, 60)]);
       const entries = [
         work(MON, 300, { note: 'Stocktaking' }),
         work(MON, 180),
         work(TUE, 455),
-        work(FRI, 120, { kind: 'rest_day' }),
+        work('2026-10-31', 120, { kind: 'rest_day' }),
       ];
       const saved = await save(f.petra, MON, [entries[3]!, entries[0]!, entries[2]!, entries[1]!]);
       expect(saved).toMatchObject({ from: MON, status: 'draft', totalMinutes: 1_055, entries });

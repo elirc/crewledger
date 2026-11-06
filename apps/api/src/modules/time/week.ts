@@ -1,4 +1,4 @@
-import { addDays, weekday, type Day } from '@crewledger/dates';
+import { addDays, eachDay, weekday, type Day } from '@crewledger/dates';
 
 /** Days from `from` up to but not including `to`, seven at most. */
 export interface Week {
@@ -24,4 +24,9 @@ export function weekOf(day: Day, weekStartsOn: number, existing: readonly Week[]
     if (other.from > day && other.from < week.to) week.to = other.from;
   }
   return week;
+}
+
+/** The days of a week that fall on certain weekdays, counted from 1 for Monday to 7 for Sunday. */
+export function daysOn(weekdays: readonly number[], { from, to }: Week): Day[] {
+  return eachDay(from, to).filter((day) => weekdays.includes(weekday(day) || 7));
 }

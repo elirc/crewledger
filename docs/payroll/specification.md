@@ -42,7 +42,7 @@ For each segment:
 | --- | --- | --- |
 | `SALARY` | Salaried | `annual salary × working days in segment ÷ (P × N)` |
 | `UNPAID_LEAVE` | Salaried | `−annual salary × unpaid working days ÷ (P × N)` |
-| `HOURS` | Hourly | `hourly rate × approved minutes ÷ 60` |
+| `HOURS` | Hourly | `hourly rate × regular minutes ÷ 60` |
 | `PAID_LEAVE` | Hourly | `hourly rate × approved paid leave minutes ÷ 60` |
 | `HOLIDAY` | Hourly | `hourly rate × weekly minutes ÷ 5 ÷ 60`, for each public holiday on a working day |
 | `OVERTIME` | Eligible | `hourly rate × overtime minutes ÷ 60 × 1.5` |
@@ -71,7 +71,8 @@ into regular, overtime and rest-day minutes. Each minute is in exactly one of th
    threshold is overtime, and belongs to the day on which it was worked. The threshold is 2,400
    minutes, unless the company chose another one.
 3. A company can choose a daily minimum. Overtime of less than that on a day is regular minutes.
-   From the minimum on, all of it is overtime. Without a choice, every minute counts.
+   From the minimum on, all of it is overtime. Without a choice, every minute counts. For salaried
+   people regular minutes are part of the salary, so overtime below the minimum is not paid.
 
 - Only work counts towards the threshold. Leave and public holidays do not.
 - The week is the one of the timesheet, and the rules are the ones that hold on its first day.

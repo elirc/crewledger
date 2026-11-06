@@ -28,6 +28,7 @@ model Company {
   checklistTemplates ChecklistTemplate[]
   leaveTypes         LeaveType[]
   leaveAccrualRuns   LeaveAccrualRun[]
+  overtimePolicies   OvertimePolicy[]
   paySchedules       PaySchedule[]
   glAccounts         GlAccount[]
   glEntries          GlJournalEntry[]

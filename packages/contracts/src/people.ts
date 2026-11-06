@@ -211,3 +211,27 @@ export const terminationSchema = z.strictObject({
   reason: endReasonSchema,
 });
 export type Termination = z.infer<typeof terminationSchema>;
+
+export const updateBankAccountSchema = z.strictObject({
+  /** Goes into the bank file, where a line break would start another payment. */
+  holder: z
+    .string()
+    .trim()
+    .min(1, 'Enter the name on the account')
+    .max(100, 'Use at most 100 characters')
+    .regex(/^\P{Cc}*$/u, 'Leave out line breaks and tabs'),
+  number: z.string().regex(/^TEST-\d{8}$/, 'Use an invented number like TEST-00000000'),
+});
+export type UpdateBankAccount = z.infer<typeof updateBankAccountSchema>;
+
+export const bankAccountSchema = z.object({
+  /** Null until someone has entered one. */
+  account: z
+    .object({
+      holder: z.string(),
+      /** Only payroll admins get all of it. The person sees the last four characters. */
+      number: z.string(),
+    })
+    .nullable(),
+});
+export type BankAccountDetails = z.infer<typeof bankAccountSchema>;

@@ -18,6 +18,7 @@ import { AppError } from '../../platform/problem';
 import { AuditService } from '../audit';
 import { OrgService } from '../org';
 import { daysOf, lockEmployment, type JobFact } from './dated-change';
+import { lastFour } from './masking';
 
 interface Placement {
   employeeId: string;
@@ -366,10 +367,7 @@ function privatePart(employee: Employee, wholeNationalId: boolean): EmployeePriv
     personalEmail,
     address,
     birthDate: birthDate && toDay(birthDate),
-    nationalId:
-      nationalId && !wholeNationalId
-        ? nationalId.slice(-4).padStart(nationalId.length, '*')
-        : nationalId,
+    nationalId: nationalId && !wholeNationalId ? lastFour(nationalId) : nationalId,
     endDate: endDate && toDay(endDate),
   };
 }

@@ -22,7 +22,12 @@ export class AccessService {
 
   /** For things that are not about one employee, such as company settings. */
   assertCompany(actor: UserActor, permission: Permission): void {
-    if (!scopesFor(actor.roles, permission).has('company')) throw AppError.forbidden();
+    if (!this.coversCompany(actor, permission)) throw AppError.forbidden();
+  }
+
+  /** True when the permission is for everyone in the company, and not for some of them only. */
+  coversCompany(actor: UserActor, permission: Permission): boolean {
+    return scopesFor(actor.roles, permission).has('company');
   }
 
   /** For what a system administrator does to a company from outside it. See ADR 2. */

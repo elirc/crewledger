@@ -53,8 +53,10 @@ A cell says **whose** records the role may act on.
   with `leave.read`.
 - Only the person fills in and submits their timesheet, and nobody can do it for them. Someone who
   has to approve one can read it for as long as it waits for them, also without `timesheet.read`.
-- `pay_details.update` lets employees choose their pension rate. The levy category is set by a
-  payroll admin.
+- `pay_details.update` lets employees choose their pension rate, from today or a later day on. The
+  levy category is set by a payroll admin, who can also correct both for days that have been.
+- `bank_account.read` shows the whole number to payroll admins. The person sees the holder and the
+  last four characters of their own, so that nobody can copy it from a session left open.
 
 ## Matrix
 
@@ -191,7 +193,10 @@ A company admin sees nobody's pay, and also manages things that could open it. S
   their own, that is in the audit log. What counts is how the document is filed at that moment.
   When someone changes that, it is in the log too, as `document.corrected`, with what it was
   before. So to find out who saw a card, look at both.
-- **Audit log.** It records that pay changed and who changed it, never the amount.
+- **Bank accounts.** A payroll admin can change anyone's. Every change is in the audit log and is
+  announced, without the number, so that the person can be told.
+- **Audit log.** It records that pay changed and who changed it, never the amount. The same goes
+  for pay details and bank accounts: it has the names of the fields and not what is in them.
 
 ## Checklists
 

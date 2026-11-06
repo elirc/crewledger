@@ -106,6 +106,7 @@ Payloads carry IDs, never copies of records, and **never an amount**.
 | `job.changed` | people | reporting, leave, payroll |
 | `user.role_granted` | identity | notifications |
 | `compensation.changed` | people | payroll, reporting |
+| `bank_account.changed` | people | notifications |
 | `approval.requested` | approvals | notifications |
 | `approval.completed` | approvals | people, time, leave, payroll, notifications |
 | `document.removed` | lifecycle | lifecycle, to delete the file |

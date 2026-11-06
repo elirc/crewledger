@@ -50,6 +50,7 @@ export const matrix = {
   'document.upload': ['self', '-', '-', 'dept', '-', 'company', '-'],
   'timesheet.read': ['self', '-', 'line', 'dept', 'company', '-', '-'],
   'timesheet.submit': ['self', '-', '-', '-', '-', '-', '-'],
+  'overtime_policy.update': ['-', '-', '-', '-', '-', 'company', '-'],
   'leave.read': ['self', '-', 'line', 'dept', 'company', '-', '-'],
   'leave.request': ['self', '-', '-', '-', '-', '-', '-'],
   'leave.adjust': ['-', '-', '-', 'dept', '-', '-', '-'],

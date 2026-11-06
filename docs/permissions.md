@@ -53,6 +53,9 @@ A cell says **whose** records the role may act on.
   with `leave.read`.
 - Only the person fills in and submits their timesheet, and nobody can do it for them. Someone who
   has to approve one can read it for as long as it waits for them, also without `timesheet.read`.
+- Everyone can see how overtime is counted, because it is about their own time. Changing it needs
+  `overtime_policy.update`. A change starts on a later day, so it never touches time that somebody
+  has entered.
 - `pay_details.update` lets employees choose their pension rate, for periods that have not been
   paid. The levy category is set by a payroll admin, who can also correct both for earlier days.
 - `bank_account.read` shows the whole number to payroll admins. The person sees the holder and the
@@ -88,6 +91,7 @@ A cell says **whose** records the role may act on.
 | `document.upload` | self | - | - | dept | - | company | - |
 | `timesheet.read` | self | - | line | dept | company | - | - |
 | `timesheet.submit` | self | - | - | - | - | - | - |
+| `overtime_policy.update` | - | - | - | - | - | company | - |
 | `leave.read` | self | - | line | dept | company | - | - |
 | `leave.request` | self | - | - | - | - | - | - |
 | `leave.adjust` | - | - | - | dept | - | - | - |

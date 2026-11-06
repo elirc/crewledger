@@ -60,6 +60,30 @@ For each segment:
 
 **Gross** is the sum of the earning lines.
 
+### Overtime and rest days
+
+A timesheet says how long someone worked on each day. Before payroll gets it, every week is divided
+into regular, overtime and rest-day minutes. Each minute is in exactly one of them.
+
+1. Work that was entered and approved as rest-day work is rest-day minutes. It is never overtime,
+   and it does not count towards the threshold in the next rule.
+2. The other work is added up from the first day of the week on. What goes beyond the weekly
+   threshold is overtime, and belongs to the day on which it was worked. The threshold is 2,400
+   minutes, unless the company chose another one.
+3. A company can choose a daily minimum. Overtime of less than that on a day is regular minutes.
+   From the minimum on, all of it is overtime. Without a choice, every minute counts.
+
+- Only work counts towards the threshold. Leave and public holidays do not.
+- The week is the one of the timesheet, and the rules are the ones that hold on its first day.
+- A week can be shorter than seven days, when the company has changed the day on which its weeks
+  start. It is a week of its own, with the whole threshold.
+- A week that crosses the edge of a period is divided as a whole. After that, each day belongs to
+  the period and the segment that contain it.
+
+**Example.** Someone works 8 hours a day from Monday 26 October to Friday 30 October, 2 hours on
+Saturday and 1 hour on Sunday 1 November, all as normal work. The 40 hours are full on Friday. October
+gets 2,400 regular and 120 overtime minutes, and November gets 60 overtime minutes.
+
 ## Step 3: Deductions
 
 Deductions are taken in this order. Each takes at most the pay that is left, so net pay is

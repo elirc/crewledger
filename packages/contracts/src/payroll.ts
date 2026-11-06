@@ -96,7 +96,7 @@ const pensionRateSchema = z.number().int().min(0).max(10_000).nullable();
 /** Needed when the same field changes again on a later day, because this takes its place. */
 const replacesLater = z.boolean().optional();
 
-/** What people choose for themselves. It cannot start before today. */
+/** What people choose for themselves. It cannot start in a period that has been paid. */
 export const pensionChoiceSchema = z.strictObject({
   pensionRateBps: pensionRateSchema,
   effectiveFrom: daySchema,

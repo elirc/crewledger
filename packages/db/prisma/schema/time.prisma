@@ -58,3 +58,23 @@ model TimesheetEntry {
   @@index([companyId, timesheetId, day])
   @@map("timesheet_entries")
 }
+
+/// How a company counts overtime, for the weeks that start on `effective_from` or later, until
+/// its next row. Without a row, the standard rules in the time module apply. It has a day because
+/// payroll divides old weeks again for a correction, and has to get the same minutes.
+model OvertimePolicy {
+  companyId              String   @map("company_id") @db.Uuid
+  effectiveFrom          DateTime @map("effective_from") @db.Date
+  /// What someone works in a week before the rest is overtime.
+  weeklyThresholdMinutes Int      @map("weekly_threshold_minutes") @db.SmallInt
+  /// Overtime of less than this on a day is regular time.
+  dailyMinimumMinutes    Int      @map("daily_minimum_minutes") @db.SmallInt
+  /// Days on which work can be at the rest-day rate. 1 is Monday and 7 is Sunday.
+  restDays               Int[]    @map("rest_days") @db.SmallInt
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@id([companyId, effectiveFrom])
+  @@map("overtime_policies")
+}

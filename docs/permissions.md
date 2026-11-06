@@ -176,6 +176,9 @@ A company admin sees nobody's pay, and also manages things that could open it. S
   could see the pay of that person before.
 - **Starting pay.** Whoever hires someone enters the first pay, and nobody approves it. A company
   admin can do that too. They know the amount they typed in, and cannot look it up later.
+- **Overtime rules.** A company admin can change them, also when they are paid for overtime themself,
+  and nobody has to agree. The rules start on a later day and are the same for everyone. Every
+  change is in the audit log, but payroll admins cannot read that.
 - **API keys.** No scope of the public API returns a named person's pay.
 - **Documents.** A document marked as being about pay, such as a contract, also needs
   `compensation.read`, to add it as well as to open it. Without it, the document is not in the

@@ -53,8 +53,8 @@ A cell says **whose** records the role may act on.
   with `leave.read`.
 - Only the person fills in and submits their timesheet, and nobody can do it for them. Someone who
   has to approve one can read it for as long as it waits for them, also without `timesheet.read`.
-- `pay_details.update` lets employees choose their pension rate, from today or a later day on. The
-  levy category is set by a payroll admin, who can also correct both for days that have been.
+- `pay_details.update` lets employees choose their pension rate, for periods that have not been
+  paid. The levy category is set by a payroll admin, who can also correct both for earlier days.
 - `bank_account.read` shows the whole number to payroll admins. The person sees the holder and the
   last four characters of their own, so that nobody can copy it from a session left open.
 
@@ -189,10 +189,12 @@ A company admin sees nobody's pay, and also manages things that could open it. S
 - **Copies of ID cards.** An `id_check` shows the whole national ID to everyone who has
   `document.read` for that person, so also to HR partners and company admins. Someone has to
   look at the card, and they are the ones who do.
-- **Who looked.** When someone opens a document about pay or a copy of an ID card, and it is not
-  their own, that is in the audit log. What counts is how the document is filed at that moment.
-  When someone changes that, it is in the log too, as `document.corrected`, with what it was
-  before. So to find out who saw a card, look at both.
+- **Who looked.** When someone opens a document about pay or a copy of an ID card, or reads a whole
+  bank account number, and it is not their own, that is in the audit log. For a document it counts
+  how it is filed at that moment. When someone changes that, it is in the log too, as
+  `document.corrected`, with what it was before. So to find out who saw a card, look at both.
+- **Levy category.** A payroll admin cannot change their own pay details, except for the pension
+  rate that everyone chooses for themselves. Someone else with the permission has to do it.
 - **Bank accounts.** A payroll admin can change anyone's. Every change is in the audit log and is
   announced, without the number, so that the person can be told.
 - **Audit log.** It records that pay changed and who changed it, never the amount. The same goes

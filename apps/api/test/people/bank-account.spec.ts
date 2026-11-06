@@ -40,6 +40,20 @@ describe('a bank account', () => {
     expect((await payroll.get(url()).expect(200)).body).toEqual({ account: first });
   });
 
+  it('is in the audit log when somebody else has read the whole number', async () => {
+    const lead = await t.make.employee(companyId);
+    const ownAdmin = await signIn(lead, 'payroll_admin');
+    await own.get(url()).expect(200);
+    await payroll.get(url()).expect(200);
+    await own.put(url()).send(first).expect(200);
+    await own.get(url()).expect(200);
+    await ownAdmin.put(url(lead.id)).send(first).expect(200);
+    await ownAdmin.get(url(lead.id)).expect(200);
+    await payroll.get(url()).expect(200);
+    const reads = await t.prisma.auditEntry.findMany({ where: { action: 'bank_account.read' } });
+    expect(reads).toMatchObject([{ companyId, targetId: petra.id, details: {} }]);
+  });
+
   it('leaves the old one behind, and tells others without the number', async () => {
     await own.put(url()).send(first).expect(200);
     const second = { ...first, number: 'TEST-87654321' };

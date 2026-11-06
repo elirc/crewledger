@@ -26,6 +26,9 @@ export interface DayMinutes {
  * one was. A pay period that ends within the week can rely on that.
  *
  * Pass all the time of the week, also the days that you do not need.
+ *
+ * Other rules need a first day, and the weeks before it have to keep these. Payroll divides old
+ * weeks again when it corrects a period, and would pay people the difference.
  */
 export function splitWeek(
   entries: readonly Pick<TimeEntry, 'day' | 'minutes' | 'kind'>[],

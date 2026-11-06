@@ -62,6 +62,8 @@ export class TimeService {
       WHERE t.company_id = ${companyId}::uuid AND t.employee_id = ANY(${employeeIds}::uuid[])
         AND t.status = 'approved'
         AND t.week_start < ${to}::date AND t.week_end > ${from}::date
+        -- No week is longer. The index can skip the years before the period with this.
+        AND t.week_start > ${from}::date - 7
       ORDER BY t.week_start, e.day`;
 
     const employments = await this.people.employments(companyId, employeeIds, db);

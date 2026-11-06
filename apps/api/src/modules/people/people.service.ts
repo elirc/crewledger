@@ -255,11 +255,27 @@ export class PeopleService {
     employeeId: string,
     db: Db = this.prisma.client,
   ): Promise<DayRange> {
-    const { startDate, endDate } = await db.employee.findUniqueOrThrow({
-      where: { companyId_id: { companyId, id: employeeId } },
-      select: { startDate: true, endDate: true },
+    const employment = (await this.employments(companyId, [employeeId], db)).get(employeeId);
+    if (!employment) throw AppError.notFound('The employee');
+    return employment;
+  }
+
+  /** The same for several people. Someone from another company is not in it. */
+  async employments(
+    companyId: string,
+    employeeIds: string[],
+    db: Db = this.prisma.client,
+  ): Promise<Map<string, DayRange>> {
+    const rows = await db.employee.findMany({
+      where: { companyId, id: { in: employeeIds } },
+      select: { id: true, startDate: true, endDate: true },
     });
-    return { from: toDay(startDate), to: endDate && toDay(endDate) };
+    return new Map(
+      rows.map(({ id, startDate, endDate }) => [
+        id,
+        { from: toDay(startDate), to: endDate && toDay(endDate) },
+      ]),
+    );
   }
 
   /** For other modules that show who something is about. Everyone may know these. */

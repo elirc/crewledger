@@ -173,6 +173,12 @@ before that week can be submitted. What is approved after the run comes with a c
 The week remembers which approval request it waits for, because `approval.completed` can arrive
 again after the week was recalled and submitted a second time.
 
+`timesheet_entries` has only what people entered. What of it is overtime is worked out when payroll
+asks, by the rules of the [payroll specification](payroll/specification.md#overtime-and-rest-days).
+`overtime_policies` has a row for each time a company chose its own numbers. A row holds for the weeks
+that start on its `effective_from` or later, until the next one. It always starts after the day on
+which it is entered, so a week that is divided again for a correction gives the same minutes.
+
 ### Leave balances
 
 `leave_ledger` is append-only: grants, accruals, holds, use, releases, carry-over and

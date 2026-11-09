@@ -1,6 +1,7 @@
 import type { Readable } from 'node:stream';
 import { Injectable, Logger } from '@nestjs/common';
 import type {
+  CorrectDocument,
   DocumentMediaType,
   EmployeeDocument,
   EmployeeDocumentList,
@@ -53,7 +54,7 @@ export class DocumentsService {
       orderBy: { id: 'desc' },
     });
     return {
-      items: await this.describe(companyId, rows),
+      items: await this.describe(actor, rows, canUpload),
       canUpload,
       canUploadAboutPay: canUpload && seesPay,
     };
@@ -101,7 +102,7 @@ export class DocumentsService {
         await this.audit.record(tx, actor, 'document.uploaded', target, details);
         return created;
       });
-      const [document] = await this.describe(companyId, [row]);
+      const [document] = await this.describe(actor, [row], true);
       return document!;
     } catch (error) {
       await this.discard(companyId, storageKey);
@@ -114,10 +115,7 @@ export class DocumentsService {
    * ID number. So it is recorded when someone else opens one of those, and before they get it.
    */
   async open(actor: UserActor, id: string): Promise<OpenDocument> {
-    const row = await this.prisma.client.document.findFirst({
-      where: { companyId: actor.companyId, id },
-    });
-    if (!row) throw AppError.notFound('The document');
+    const row = await this.known(actor, id);
     await this.assertMay(actor, 'document.read', row);
     const { companyId, employeeId, kind, aboutPay } = row;
     if ((aboutPay || kind === 'id_check') && employeeId !== actor.employeeId) {
@@ -133,6 +131,56 @@ export class DocumentsService {
       sizeBytes: row.sizeBytes,
       content: await this.storage.open(row.storageKey),
     };
+  }
+
+  /**
+   * Changes the kind and the mark of a document that was filed wrongly. Putting the mark on shows
+   * it to fewer people, so whoever may change the document can do that. Taking it off shows it to
+   * more, and needs `compensation.read`. `changeable` asks for that already, because nobody gets
+   * to a document with the mark without it.
+   */
+  async correct(actor: UserActor, id: string, input: CorrectDocument): Promise<void> {
+    const row = await this.changeable(actor, id);
+    const { companyId, employeeId } = row;
+    const kind = input.kind ?? row.kind;
+    if (kind === 'contract' && input.aboutPay === false) {
+      const message = 'A contract is always about pay. Choose another kind if it is not one';
+      throw AppError.invalid('contract_is_about_pay', message, [{ path: 'aboutPay', message }]);
+    }
+    const aboutPay = kind === 'contract' || (input.aboutPay ?? row.aboutPay);
+    if (kind === row.kind && aboutPay === row.aboutPay) return;
+
+    await this.prisma.transaction(async (tx) => {
+      const { count } = await tx.document.updateMany({
+        where: sameAs(row),
+        data: { kind, aboutPay },
+      });
+      if (count === 0) throw changedMeanwhile();
+      const target = { type: 'document', id: row.id, companyId };
+      const before = { kind: row.kind, aboutPay: row.aboutPay };
+      const details = { employeeId, kind, aboutPay, before };
+      await this.audit.record(tx, actor, 'document.corrected', target, details);
+    });
+  }
+
+  private async known({ companyId }: UserActor, id: string): Promise<Document> {
+    const row = await this.prisma.client.document.findFirst({ where: { companyId, id } });
+    if (!row) throw AppError.notFound('The document');
+    return row;
+  }
+
+  /** The document, if the actor may correct it. */
+  private async changeable(actor: UserActor, id: string): Promise<Document> {
+    const row = await this.known(actor, id);
+    await this.assertMay(actor, 'document.upload', row);
+    if (filedByOthersFor(actor, row)) {
+      throw new AppError(
+        403,
+        'own_document',
+        'Someone else added this to your documents. Ask HR to correct it',
+      );
+    }
+    return row;
   }
 
   /** A document about pay needs a second permission. See docs/permissions.md. */
@@ -168,7 +216,13 @@ export class DocumentsService {
     }
   }
 
-  private async describe(companyId: string, rows: Document[]): Promise<EmployeeDocument[]> {
+  /** Only for documents that the actor may see. `mayUpload` is about the employee they belong to. */
+  private async describe(
+    actor: UserActor,
+    rows: Document[],
+    mayUpload: boolean,
+  ): Promise<EmployeeDocument[]> {
+    const { companyId } = actor;
     const uploaderIds = rows.map((row) => row.uploadedBy);
     const accounts = await this.directory.accounts(this.prisma.client, companyId, uploaderIds);
     return rows.map((row) => ({
@@ -181,6 +235,26 @@ export class DocumentsService {
       sizeBytes: row.sizeBytes,
       uploadedAt: row.createdAt.toISOString(),
       uploadedBy: { id: row.uploadedBy, name: accounts.get(row.uploadedBy)!.name },
+      canChange: mayUpload && !filedByOthersFor(actor, row),
     }));
   }
 }
+
+/**
+ * Everyone may add documents to their own file, and correct those. What someone else put there,
+ * such as a contract or a warning, is not theirs to remove, also not when they are a company admin.
+ */
+const filedByOthersFor = (actor: UserActor, { employeeId, uploadedBy }: Document) =>
+  employeeId === actor.employeeId && uploadedBy !== actor.userId;
+
+/**
+ * The document as long as it is still filed the way it was when we checked who may change it.
+ * Otherwise someone could take off a mark that was put on a moment ago.
+ */
+const sameAs = ({ companyId, id, kind, aboutPay }: Document) => ({ companyId, id, kind, aboutPay });
+
+const changedMeanwhile = () =>
+  AppError.conflict(
+    'document_changed',
+    'Someone else has just changed this document. Reload and try again',
+  );

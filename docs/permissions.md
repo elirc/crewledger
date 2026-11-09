@@ -174,6 +174,12 @@ A company admin sees nobody's pay, and also manages things that could open it. S
   list either. A contract always has the mark. A company admin alone can therefore neither add
   nor open one. The audit log does tell them that it was added, and by whom. Your own documents
   never need the second permission, so a former employee can still open their contract.
+- **Documents that were filed wrongly.** Whoever has `document.upload` for someone can correct the
+  kind and the mark, and remove the document. Putting the mark on needs nothing more, because it
+  closes the document to people, maybe also to whoever does it. Taking it off needs
+  `compensation.read`, because it opens the document to more of them. In your own file you can
+  only correct and remove what you added yourself, also as a company admin. Otherwise a contract
+  or a warning could disappear. The audit log keeps who did it, and which kind of document it was.
 - **Copies of ID cards.** An `id_check` shows the whole national ID to everyone who has
   `document.read` for that person, so also to HR partners and company admins. Someone has to
   look at the card, and they are the ones who do.

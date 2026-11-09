@@ -152,6 +152,7 @@ stateDiagram-v2
   finalising --> finalise_failed: a batch gave up
   finalise_failed --> finalising: retry
   draft --> cancelled
+  calculation_failed --> cancelled
   preview --> cancelled
   finalised --> [*]
 ```

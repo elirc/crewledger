@@ -149,8 +149,11 @@ erDiagram
   employees ||--o{ pay_details : "has deductions over time"
   employees ||--o{ bank_accounts : "is paid into"
   pay_periods ||--o{ payroll_runs : "is paid by"
+  payroll_runs ||--o{ payroll_run_batches : "is calculated in"
   payroll_runs ||--o{ payslips : issues
   employees ||--o{ payslips : receives
+  employees ||--o{ arrears : owes
+  pay_periods ||--o{ arrears : "left behind"
   benefit_plans ||--o{ benefit_enrolments : "is chosen in"
 ```
 
@@ -251,12 +254,47 @@ changed since then, finalising stops and says whose. Otherwise the approval woul
 where the money goes. A payment keeps the ID of the row that it used, because the times alone
 cannot always tell.
 
+### Payroll runs
+
+A `payroll_runs` row is one calculation of pay for one period, and with that for the schedule of the
+period. A partial unique index allows one regular run for a period, not counting cancelled ones. The
+states are in the [architecture document](architecture.md#a-payroll-run).
+
+`number` counts up in each company and is never used twice, also not after a run was cancelled. As
+`PR-00012` it is what people call the run, and the `batch_ref` of its entries in the journal, which
+may have 16 characters. The totals of a run are the sums of its payslips, and they are empty as
+long as there is no preview.
+
+`payroll_run_batches` has the people of a run, 200 in a row, and what became of them. They are chosen
+when the calculation starts, so a batch that is tried again is about the same people. The list of
+IDs is an array, because it is only ever read as a whole.
+
 ### Payslips
 
-`payslips` holds one row per run and employee, with a unique constraint on the pair. Gross,
-taxable and net are columns, because reports add them up. The individual lines are a `jsonb`
-array in the same row, because they are written once, always read together, and would
-otherwise be ten million rows.
+`payslips` holds one row per run and employee, with a unique constraint on the pair. Gross, taxable,
+net and cost, which is gross plus employer costs, are columns, because reports add them up. The
+individual lines are a `jsonb` array in the same row, because they are written once, always read
+together, and would otherwise be ten million rows.
+
+`exceptions` says why someone should look at a payslip before the run is approved. None of them
+stops a run.
+
+### Arrears
+
+`arrears` has what people owe because a payslip was not enough for their deductions. Like the leave
+ledger it is append-only, and what someone owes is the sum. An entry above zero was added by a
+payslip. One below zero was collected by a later payslip, or written off by a correction.
+
+Every entry has two references, and they mean different things. `period_id` is the period that the debt
+**comes from**, and `run_id` is the run that made the entry. When November collects what October
+could not take, the entry has the period of October and the run of November. So we can always tell
+what is still owed for October. A correction of October needs exactly that, and not everything the
+person owes: `calculateCorrection` leaves the arrears of other periods alone, and cannot always
+notice when it gets too much.
+
+A run that collects less than everything takes the oldest period first. The entries are written
+when a run is finalised, together with the payslips, and a preview only reads them. A unique key on
+run, employee and period keeps a batch that is finalised twice from adding anything.
 
 ### Approvals
 

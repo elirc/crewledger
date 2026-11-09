@@ -3,7 +3,9 @@ import {
   Catch,
   Controller,
   Get,
+  HttpCode,
   Param,
+  Patch,
   PayloadTooLargeException,
   Post,
   Res,
@@ -15,9 +17,11 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
+  correctDocumentSchema,
   idSchema,
   MAX_DOCUMENT_BYTES,
   uploadDocumentSchema,
+  type CorrectDocument,
   type EmployeeDocument,
   type EmployeeDocumentList,
   type UploadDocument,
@@ -95,5 +99,16 @@ export class DocumentsController {
       'cache-control': 'private, no-store',
     });
     return new StreamableFile(content, { length: sizeBytes });
+  }
+
+  /** Answers with nothing, because whoever puts the mark on may not see the document any more. */
+  @Patch('documents/:id')
+  @HttpCode(204)
+  correct(
+    @CurrentUser() actor: UserActor,
+    @Param('id', zod(idSchema)) id: string,
+    @Body(zod(correctDocumentSchema)) body: CorrectDocument,
+  ): Promise<void> {
+    return this.documents.correct(actor, id, body);
   }
 }

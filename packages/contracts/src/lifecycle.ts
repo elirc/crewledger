@@ -35,6 +35,22 @@ export const uploadDocumentSchema = z
   });
 export type UploadDocument = z.infer<typeof uploadDocumentSchema>;
 
+/**
+ * For a document that was filed wrongly. What is left out stays the way it is, except that a
+ * document always gets the mark when it becomes a contract.
+ */
+export const correctDocumentSchema = z
+  .strictObject({
+    kind: documentKindSchema.optional(),
+    /** Taking the mark off shows the document to more people, so it is never done by itself. */
+    aboutPay: z.boolean().optional(),
+  })
+  .refine(({ kind, aboutPay }) => kind !== undefined || aboutPay !== undefined, {
+    path: ['kind'],
+    message: 'Choose what to change',
+  });
+export type CorrectDocument = z.infer<typeof correctDocumentSchema>;
+
 export const employeeDocumentSchema = z.object({
   id: idSchema,
   employeeId: idSchema,
@@ -46,6 +62,8 @@ export const employeeDocumentSchema = z.object({
   sizeBytes: z.number().int(),
   uploadedAt: z.iso.datetime(),
   uploadedBy: z.object({ id: idSchema, name: z.string() }),
+  /** Whether the reader may correct how it was filed. */
+  canChange: z.boolean(),
 });
 export type EmployeeDocument = z.infer<typeof employeeDocumentSchema>;
 

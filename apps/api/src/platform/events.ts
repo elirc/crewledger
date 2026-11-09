@@ -44,6 +44,8 @@ export interface DomainEvents {
     requestedBy: string;
     outcome: 'approved' | 'rejected';
   };
+  /** The row is gone, and the file under this key can go too. The key says nothing about anyone. */
+  'document.removed': { storageKey: string };
   'leave.approved': { requestId: string; employeeId: string; from: Day; to: Day };
   /** Only for leave that was approved before. A request that was still waiting says nothing. */
   'leave.cancelled': { requestId: string; employeeId: string; from: Day; to: Day };

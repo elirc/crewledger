@@ -5,6 +5,7 @@ import { ChecklistsConsumer } from './checklists.consumer';
 import { ChecklistsController } from './checklists.controller';
 import { ChecklistsService } from './checklists.service';
 import { DocumentStorage, LocalDocumentStorage } from './document-storage';
+import { DocumentsConsumer } from './documents.consumer';
 import { DocumentsController } from './documents.controller';
 import { DocumentsService } from './documents.service';
 
@@ -14,6 +15,7 @@ import { DocumentsService } from './documents.service';
   providers: [
     ChecklistsConsumer,
     ChecklistsService,
+    DocumentsConsumer,
     DocumentsService,
     { provide: DocumentStorage, useClass: LocalDocumentStorage },
   ],

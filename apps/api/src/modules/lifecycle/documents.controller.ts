@@ -2,6 +2,7 @@ import {
   Body,
   Catch,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -110,5 +111,11 @@ export class DocumentsController {
     @Body(zod(correctDocumentSchema)) body: CorrectDocument,
   ): Promise<void> {
     return this.documents.correct(actor, id, body);
+  }
+
+  @Delete('documents/:id')
+  @HttpCode(204)
+  remove(@CurrentUser() actor: UserActor, @Param('id', zod(idSchema)) id: string): Promise<void> {
+    return this.documents.remove(actor, id);
   }
 }

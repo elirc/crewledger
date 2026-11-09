@@ -267,6 +267,9 @@ typed. `media_type` comes from the first bytes of the file, not from its name.
 [ways around the matrix](permissions.md#ways-around-the-matrix). A check in the database makes
 sure that a contract always has it.
 
+Someone can remove a document that was filed under the wrong person. The row is deleted, and
+`document.removed` tells the worker to delete the file after that. What stays is the audit entry.
+
 ### Audit log
 
 `audit_log` is written by `AuditService` only, in the transaction of the change. Company admins

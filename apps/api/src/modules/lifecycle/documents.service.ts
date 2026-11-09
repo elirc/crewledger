@@ -11,6 +11,7 @@ import type { Document } from '@crewledger/db';
 import { AccessService } from '../../platform/access.service';
 import type { UserActor } from '../../platform/actor';
 import { DirectoryService } from '../../platform/directory.service';
+import { Outbox } from '../../platform/events';
 import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { AuditService } from '../audit';
@@ -40,6 +41,7 @@ export class DocumentsService {
     private readonly access: AccessService,
     private readonly directory: DirectoryService,
     private readonly audit: AuditService,
+    private readonly outbox: Outbox,
     private readonly storage: DocumentStorage,
   ) {}
 
@@ -163,13 +165,35 @@ export class DocumentsService {
     });
   }
 
+  /**
+   * For a document that should not be here, such as one of someone else. The file cannot be
+   * deleted in the transaction, because it would not come back when that fails. Afterwards, we
+   * could stop in between, and then a copy of an ID card would stay that nobody knows about. So
+   * the outbox makes sure that it happens, see DocumentsConsumer.
+   */
+  async remove(actor: UserActor, id: string): Promise<void> {
+    const row = await this.changeable(actor, id);
+    const { companyId, employeeId, kind, aboutPay, storageKey } = row;
+    await this.prisma.transaction(async (tx) => {
+      const { count } = await tx.document.deleteMany({ where: sameAs(row) });
+      if (count === 0) throw changedMeanwhile();
+      const target = { type: 'document', id: row.id, companyId };
+      await this.audit.record(tx, actor, 'document.removed', target, {
+        employeeId,
+        kind,
+        aboutPay,
+      });
+      await this.outbox.publish(tx, companyId, 'document.removed', { storageKey });
+    });
+  }
+
   private async known({ companyId }: UserActor, id: string): Promise<Document> {
     const row = await this.prisma.client.document.findFirst({ where: { companyId, id } });
     if (!row) throw AppError.notFound('The document');
     return row;
   }
 
-  /** The document, if the actor may correct it. */
+  /** The document, if the actor may correct and remove it. */
   private async changeable(actor: UserActor, id: string): Promise<Document> {
     const row = await this.known(actor, id);
     await this.assertMay(actor, 'document.upload', row);
@@ -256,5 +280,5 @@ const sameAs = ({ companyId, id, kind, aboutPay }: Document) => ({ companyId, id
 const changedMeanwhile = () =>
   AppError.conflict(
     'document_changed',
-    'Someone else has just changed this document. Reload and try again',
+    'Someone else has just changed or removed this document. Reload and try again',
   );

@@ -30,6 +30,8 @@ model Company {
   leaveAccrualRuns   LeaveAccrualRun[]
   overtimePolicies   OvertimePolicy[]
   paySchedules       PaySchedule[]
+  benefitPlans       BenefitPlan[]
+  enrolmentWindows   EnrolmentWindow[]
   glAccounts         GlAccount[]
   glEntries          GlJournalEntry[]
 

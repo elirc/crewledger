@@ -1,0 +1,67 @@
+enum BenefitKind {
+  health
+  life
+  gym
+
+  @@map("benefit_kind")
+}
+
+/// Something that a company offers on the days from `active_from` up to `active_to`. When someone
+/// has chosen it, only the name and the end can change, because the rest decides their pay.
+model BenefitPlan {
+  id                  String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId           String      @map("company_id") @db.Uuid
+  /// The line on a payslip is `BENEFIT_` and this.
+  code                String
+  name                String
+  kind                BenefitKind
+  /// Taken before the income levy, see step 3 of the payroll specification. Otherwise after it.
+  preTax              Boolean     @map("pre_tax")
+  /// For one person, the shares of the employee and the employer together.
+  monthlyPremiumMinor Int         @map("monthly_premium_minor")
+  employerShareBps    Int         @map("employer_share_bps")
+  activeFrom          DateTime    @map("active_from") @db.Date
+  activeTo            DateTime?   @map("active_to") @db.Date
+
+  company    Company            @relation(fields: [companyId], references: [id])
+  enrolments BenefitEnrolment[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, code])
+  @@map("benefit_plans")
+}
+
+/// The days on which everybody can choose, from `opens_on` up to but not including `closes_on`.
+model EnrolmentWindow {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  opensOn   DateTime @map("opens_on") @db.Date
+  closesOn  DateTime @map("closes_on") @db.Date
+  /// The first day that the choices count for. Never before `closes_on`.
+  startsOn  DateTime @map("starts_on") @db.Date
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@map("enrolment_windows")
+}
+
+/// What someone chose, over time. The rows go on after the employment and after the end of the
+/// plan, so read them together with both. See "Benefits" in docs/data-model.md. Which plans
+/// someone has can say something about their health.
+model BenefitEnrolment {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  employeeId    String    @map("employee_id") @db.Uuid
+  planId        String    @map("plan_id") @db.Uuid
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  recordedAt    DateTime  @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  recordedBy    String?   @map("recorded_by") @db.Uuid
+  supersededAt  DateTime? @map("superseded_at") @db.Timestamptz(3)
+
+  employee Employee    @relation(fields: [companyId, employeeId], references: [companyId, id])
+  plan     BenefitPlan @relation(fields: [companyId, planId], references: [companyId, id])
+
+  @@index([companyId, planId])
+  @@map("benefit_enrolments")
+}

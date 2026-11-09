@@ -65,6 +65,7 @@ model Employee {
   timesheets    Timesheet[]
   payDetails    PayDetails[]
   bankAccounts  BankAccount[]
+  enrolments    BenefitEnrolment[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])

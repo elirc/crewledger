@@ -62,7 +62,7 @@ export const employeeDocumentSchema = z.object({
   sizeBytes: z.number().int(),
   uploadedAt: z.iso.datetime(),
   uploadedBy: z.object({ id: idSchema, name: z.string() }),
-  /** Whether the reader may correct how it was filed. */
+  /** Whether the reader may correct how it was filed, and remove it. */
   canChange: z.boolean(),
 });
 export type EmployeeDocument = z.infer<typeof employeeDocumentSchema>;

@@ -322,7 +322,7 @@ describe('documents', () => {
       client.patch(documentUrl(id)).send(body);
     const recorded = () =>
       t.prisma.auditEntry.findMany({
-        where: { action: 'document.corrected' },
+        where: { action: { in: ['document.corrected', 'document.removed'] } },
         orderBy: { id: 'asc' },
       });
     const filedAs = async (id: string) => {
@@ -344,6 +344,7 @@ describe('documents', () => {
       expect(await kindsSeenBy(f.ines.client)).toEqual([]);
       await f.ines.client.get(downloadUrl(id)).expect(403);
       await correct(f.ines.client, id, { aboutPay: false }).expect(403);
+      await f.ines.client.delete(documentUrl(id)).expect(403);
       expect(await filedAs(id)).toEqual(['other', true]);
 
       await correct(f.sol.client, id, { aboutPay: false }).expect(204);
@@ -389,6 +390,61 @@ describe('documents', () => {
       ]);
     });
 
+    it('are removed with their file, and what is left is in the audit log', async () => {
+      const kept = await given('certificate');
+      const res = await upload(
+        f.sol.client,
+        f.petra,
+        { kind: 'id_check' },
+        png,
+        'Card of Luis.png',
+      ).expect(201);
+      const { id } = res.body as EmployeeDocument;
+      await f.sol.client.delete(documentUrl(id)).expect(204);
+      expect(await kindsSeenBy(f.petra.client)).toEqual(['certificate']);
+      await f.sol.client.get(downloadUrl(id)).expect(404);
+      await f.sol.client.delete(documentUrl(id)).expect(404);
+      await correct(f.sol.client, id, { kind: 'other' }).expect(404);
+
+      await t.flushOutbox();
+      expect(await storedFiles()).toHaveLength(1);
+      await f.petra.client.get(downloadUrl(kept.id)).expect(200);
+
+      const entries = await t.prisma.auditEntry.findMany({ where: { targetId: id } });
+      const details = { employeeId: f.petra.employee.id, kind: 'id_check', aboutPay: false };
+      expect(entries).toHaveLength(2);
+      expect(entries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ action: 'document.uploaded', details }),
+          expect.objectContaining({
+            action: 'document.removed',
+            actorId: f.sol.user.id,
+            details,
+          }),
+        ]),
+      );
+      expect(JSON.stringify(entries)).not.toContain('Luis');
+    });
+
+    it('stay, with their file, when removing them fails halfway', async () => {
+      const { id } = await given('id_check');
+      const record = jest.spyOn(t.app.get(AuditService), 'record');
+      record.mockRejectedValueOnce(new Error('the database went away'));
+      await f.sol.client.delete(documentUrl(id)).expect(500);
+      record.mockRestore();
+      await t.flushOutbox();
+      await f.sol.client.get(downloadUrl(id)).expect(200);
+    });
+
+    it('lose their file also when the worker needs a second try', async () => {
+      const { id } = await given('id_check');
+      await f.sol.client.delete(documentUrl(id)).expect(204);
+      await t.flushOutbox();
+      await t.prisma.outboxEvent.updateMany({ data: { publishedAt: null } });
+      await t.flushOutbox();
+      expect(await storedFiles()).toEqual([]);
+    });
+
     it('are not opened to more people by someone who did not see the mark yet', async () => {
       const { id } = await given('other');
       const res = await overtakenBy(
@@ -401,6 +457,17 @@ describe('documents', () => {
       expect(await recorded()).toEqual([]);
     });
 
+    it('can be removed once when two people do it at the same moment', async () => {
+      const { id } = await given('other');
+      const answers = await Promise.all(
+        [f.sol, f.ines].map(({ client }) => client.delete(documentUrl(id))),
+      );
+      const statuses = answers.map((res) => res.status).sort();
+      expect(statuses[0]).toBe(204);
+      expect([404, 409]).toContain(statuses[1]);
+      expect(await recorded()).toHaveLength(1);
+    });
+
     it('are left to HR in your own file, unless you added them yourself', async () => {
       const contract = await given('contract');
       const own = await upload(f.petra.client, f.petra, { kind: 'other' }).expect(201);
@@ -411,11 +478,21 @@ describe('documents', () => {
       ]);
       for (const res of [
         await correct(f.petra.client, contract.id, { kind: 'other', aboutPay: false }),
+        await f.petra.client.delete(documentUrl(contract.id)),
       ]) {
         expect([res.status, res.body.code]).toEqual([403, 'own_document']);
       }
       await correct(f.petra.client, own.body.id, { kind: 'certificate' }).expect(204);
-      expect(await kindsSeenBy(f.petra.client)).toEqual(['certificate', 'contract']);
+      await f.petra.client.delete(documentUrl(own.body.id)).expect(204);
+      expect(await kindsSeenBy(f.petra.client)).toEqual(['contract']);
+    });
+
+    it('are left to someone else in the file of a company admin too', async () => {
+      const yusuf = await bothAdmins();
+      const { body } = await upload(yusuf.client, f.ines, { kind: 'other' }).expect(201);
+      const res = await f.ines.client.delete(documentUrl(body.id)).expect(403);
+      expect(res.body.code).toBe('own_document');
+      await yusuf.client.delete(documentUrl(body.id)).expect(204);
     });
 
     it('cannot be changed by anyone who could not have added them', async () => {
@@ -427,12 +504,15 @@ describe('documents', () => {
       );
       for (const client of [f.hana.client, f.greta.client, luis.client, partner]) {
         await correct(client, id, { kind: 'other' }).expect(403);
+        await client.delete(documentUrl(id)).expect(403);
       }
       const other = await fernhill(t);
       for (const { client } of [other.ines, other.sol, other.petra]) {
         await correct(client, id, { kind: 'other' }).expect(404);
+        await client.delete(documentUrl(id)).expect(404);
       }
       await t.http().patch(documentUrl(id)).send({ kind: 'other' }).expect(401);
+      await t.http().delete(documentUrl(id)).expect(401);
       expect(await filedAs(id)).toEqual(['id_check', false]);
     });
 
@@ -446,6 +526,7 @@ describe('documents', () => {
       const list = await gone.client.get(listUrl(gone)).expect(200);
       expect(list.body.items).toMatchObject([{ canChange: false }]);
       await correct(gone.client, body.id, { kind: 'certificate' }).expect(403);
+      await gone.client.delete(documentUrl(body.id)).expect(403);
     });
 
     it('need something to change, and nothing else', async () => {

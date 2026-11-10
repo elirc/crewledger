@@ -1,4 +1,4 @@
-import type { Day } from '@crewledger/dates';
+import { addDays, type Day } from '@crewledger/dates';
 import type { AssignedRole } from '@crewledger/db';
 import { Clock } from '../../src/platform/clock';
 import type { TestApp } from '../app';
@@ -21,4 +21,12 @@ export async function addSchedule(payroll: Client, change: object = {}): Promise
     .send({ ...input, ...change })
     .expect(201);
   return res.body.id as string;
+}
+
+/** The period of a schedule that a day is in. */
+export async function periodOf(payroll: Client, scheduleId: string, day: Day): Promise<string> {
+  const res = await payroll
+    .get(`/api/app/pay-schedules/${scheduleId}/periods?from=${day}&to=${addDays(day, 1)}`)
+    .expect(200);
+  return res.body.items[0].id as string;
 }

@@ -44,6 +44,11 @@ export const correctDocumentSchema = z
     kind: documentKindSchema.optional(),
     /** Taking the mark off shows the document to more people, so it is never done by itself. */
     aboutPay: z.boolean().optional(),
+    /**
+     * How the document was filed on the page that the person looked at. When that has changed, they
+     * get `document_changed`, so that nobody takes off a mark that they never saw.
+     */
+    before: z.strictObject({ kind: documentKindSchema, aboutPay: z.boolean() }),
   })
   .refine(({ kind, aboutPay }) => kind !== undefined || aboutPay !== undefined, {
     path: ['kind'],

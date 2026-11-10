@@ -144,6 +144,8 @@ export class DocumentsService {
   async correct(actor: UserActor, id: string, input: CorrectDocument): Promise<void> {
     const row = await this.changeable(actor, id);
     const { companyId, employeeId } = row;
+    const { before } = input;
+    if (before.kind !== row.kind || before.aboutPay !== row.aboutPay) throw changedMeanwhile();
     const kind = input.kind ?? row.kind;
     if (kind === 'contract' && input.aboutPay === false) {
       const message = 'A contract is always about pay. Choose another kind if it is not one';
@@ -159,7 +161,6 @@ export class DocumentsService {
       });
       if (count === 0) throw changedMeanwhile();
       const target = { type: 'document', id: row.id, companyId };
-      const before = { kind: row.kind, aboutPay: row.aboutPay };
       const details = { employeeId, kind, aboutPay, before };
       await this.audit.record(tx, actor, 'document.corrected', target, details);
     });

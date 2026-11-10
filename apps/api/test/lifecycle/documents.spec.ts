@@ -318,8 +318,15 @@ describe('documents', () => {
   });
 
   describe('that were filed wrongly', () => {
-    const correct = (client: Client, id: string, body: object) =>
-      client.patch(documentUrl(id)).send(body);
+    /** Sends it from a page that is up to date, unless the body says what the page showed. */
+    const correct = async (client: Client, id: string, body: object, status: number) => {
+      const row = await t.prisma.document.findUnique({ where: { id } });
+      const before = { kind: row?.kind ?? 'other', aboutPay: row?.aboutPay ?? false };
+      return client
+        .patch(documentUrl(id))
+        .send({ before, ...body })
+        .expect(status);
+    };
     const recorded = () =>
       t.prisma.auditEntry.findMany({
         where: { action: { in: ['document.corrected', 'document.removed'] } },
@@ -332,7 +339,7 @@ describe('documents', () => {
 
     it('get the right kind, and stay open to the same people', async () => {
       const { id } = await given('certificate');
-      await correct(f.ines.client, id, { kind: 'id_check' }).expect(204);
+      await correct(f.ines.client, id, { kind: 'id_check' }, 204);
       for (const { client } of [f.petra, f.sol, f.ines]) {
         expect(await kindsSeenBy(client)).toEqual(['id_check']);
       }
@@ -340,39 +347,39 @@ describe('documents', () => {
 
     it('are closed by a company admin who finds pay in them, and then only HR opens them', async () => {
       const { id } = await given('other');
-      await correct(f.ines.client, id, { aboutPay: true }).expect(204);
+      await correct(f.ines.client, id, { aboutPay: true }, 204);
       expect(await kindsSeenBy(f.ines.client)).toEqual([]);
       await f.ines.client.get(downloadUrl(id)).expect(403);
-      await correct(f.ines.client, id, { aboutPay: false }).expect(403);
+      await correct(f.ines.client, id, { aboutPay: false }, 403);
       await f.ines.client.delete(documentUrl(id)).expect(403);
       expect(await filedAs(id)).toEqual(['other', true]);
 
-      await correct(f.sol.client, id, { aboutPay: false }).expect(204);
+      await correct(f.sol.client, id, { aboutPay: false }, 204);
       expect(await kindsSeenBy(f.ines.client)).toEqual(['other']);
     });
 
     it('get the mark when they become a contract, and keep it when they stop being one', async () => {
       const { id } = await given('other');
-      await correct(f.sol.client, id, { kind: 'contract' }).expect(204);
+      await correct(f.sol.client, id, { kind: 'contract' }, 204);
       expect(await filedAs(id)).toEqual(['contract', true]);
       for (const body of [{ aboutPay: false }, { kind: 'contract', aboutPay: false }]) {
-        const res = await correct(f.sol.client, id, body).expect(422);
+        const res = await correct(f.sol.client, id, body, 422);
         expect(res.body).toMatchObject({
           code: 'contract_is_about_pay',
           errors: [{ path: 'aboutPay' }],
         });
       }
-      await correct(f.sol.client, id, { kind: 'certificate' }).expect(204);
+      await correct(f.sol.client, id, { kind: 'certificate' }, 204);
       expect(await filedAs(id)).toEqual(['certificate', true]);
-      await correct(f.sol.client, id, { kind: 'other', aboutPay: false }).expect(204);
+      await correct(f.sol.client, id, { kind: 'other', aboutPay: false }, 204);
       expect(await filedAs(id)).toEqual(['other', false]);
     });
 
     it('leave in the audit log how they were filed, and only when that changed', async () => {
       const { id } = await given('contract');
       const kindAndMark = { kind: 'certificate', aboutPay: false };
-      await correct(f.sol.client, id, kindAndMark).expect(204);
-      await correct(f.sol.client, id, kindAndMark).expect(204);
+      await correct(f.sol.client, id, kindAndMark, 204);
+      await correct(f.sol.client, id, kindAndMark, 204);
       const entries = await recorded();
       expect(entries).toEqual([
         expect.objectContaining({
@@ -404,7 +411,7 @@ describe('documents', () => {
       expect(await kindsSeenBy(f.petra.client)).toEqual(['certificate']);
       await f.sol.client.get(downloadUrl(id)).expect(404);
       await f.sol.client.delete(documentUrl(id)).expect(404);
-      await correct(f.sol.client, id, { kind: 'other' }).expect(404);
+      await correct(f.sol.client, id, { kind: 'other' }, 404);
 
       await t.flushOutbox();
       expect(await storedFiles()).toHaveLength(1);
@@ -445,14 +452,28 @@ describe('documents', () => {
       expect(await storedFiles()).toEqual([]);
     });
 
+    it('keep a mark that was put on after someone opened the page', async () => {
+      const { id } = await given('other');
+      const before = { kind: 'other', aboutPay: false };
+      await correct(f.ines.client, id, { aboutPay: true }, 204);
+      for (const change of [{ kind: 'certificate', aboutPay: false }, { kind: 'certificate' }]) {
+        const res = await correct(f.sol.client, id, { before, ...change }, 409);
+        expect(res.body.code).toBe('document_changed');
+      }
+      expect(await filedAs(id)).toEqual(['other', true]);
+      // Someone who may not touch it any more does not hear that it changed.
+      const res = await correct(f.ines.client, id, { before, kind: 'certificate' }, 403);
+      expect(res.body.code).toBe('forbidden');
+    });
+
     it('are not opened to more people by someone who did not see the mark yet', async () => {
       const { id } = await given('other');
       const res = await overtakenBy(
         t.prisma,
         (tx) => tx.document.update({ where: { id }, data: { aboutPay: true } }),
-        () => correct(f.ines.client, id, { kind: 'certificate', aboutPay: false }),
+        () => correct(f.ines.client, id, { kind: 'certificate', aboutPay: false }, 409),
       );
-      expect([res.status, res.body.code]).toEqual([409, 'document_changed']);
+      expect(res.body.code).toBe('document_changed');
       expect(await filedAs(id)).toEqual(['other', true]);
       expect(await recorded()).toEqual([]);
     });
@@ -477,12 +498,12 @@ describe('documents', () => {
         { kind: 'contract', canChange: false },
       ]);
       for (const res of [
-        await correct(f.petra.client, contract.id, { kind: 'other', aboutPay: false }),
+        await correct(f.petra.client, contract.id, { kind: 'other', aboutPay: false }, 403),
         await f.petra.client.delete(documentUrl(contract.id)),
       ]) {
         expect([res.status, res.body.code]).toEqual([403, 'own_document']);
       }
-      await correct(f.petra.client, own.body.id, { kind: 'certificate' }).expect(204);
+      await correct(f.petra.client, own.body.id, { kind: 'certificate' }, 204);
       await f.petra.client.delete(documentUrl(own.body.id)).expect(204);
       expect(await kindsSeenBy(f.petra.client)).toEqual(['contract']);
     });
@@ -503,12 +524,12 @@ describe('documents', () => {
         await t.make.user(f.companyId, { roles: ['hr_partner'], hrDepartmentIds: [elsewhere.id] }),
       );
       for (const client of [f.hana.client, f.greta.client, luis.client, partner]) {
-        await correct(client, id, { kind: 'other' }).expect(403);
+        await correct(client, id, { kind: 'other' }, 403);
         await client.delete(documentUrl(id)).expect(403);
       }
       const other = await fernhill(t);
       for (const { client } of [other.ines, other.sol, other.petra]) {
-        await correct(client, id, { kind: 'other' }).expect(404);
+        await correct(client, id, { kind: 'other' }, 404);
         await client.delete(documentUrl(id)).expect(404);
       }
       await t.http().patch(documentUrl(id)).send({ kind: 'other' }).expect(401);
@@ -525,7 +546,7 @@ describe('documents', () => {
       });
       const list = await gone.client.get(listUrl(gone)).expect(200);
       expect(list.body.items).toMatchObject([{ canChange: false }]);
-      await correct(gone.client, body.id, { kind: 'certificate' }).expect(403);
+      await correct(gone.client, body.id, { kind: 'certificate' }, 403);
       await gone.client.delete(documentUrl(body.id)).expect(403);
     });
 
@@ -536,9 +557,11 @@ describe('documents', () => {
         { kind: 'payslip' },
         { aboutPay: 'false' },
         { kind: 'other', fileName: 'a.pdf' },
-        { employeeId: f.hana.employee.id },
+        { kind: 'certificate', employeeId: f.hana.employee.id },
+        { kind: 'certificate', before: undefined },
+        { kind: 'certificate', before: { kind: 'other' } },
       ]) {
-        const res = await correct(f.sol.client, id, body).expect(422);
+        const res = await correct(f.sol.client, id, body, 422);
         expect(res.body.code).toBe('validation_failed');
       }
     });

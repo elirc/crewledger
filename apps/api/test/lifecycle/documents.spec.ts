@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MAX_DOCUMENT_BYTES, type EmployeeDocument } from '@crewledger/contracts';
 import { AuditService } from '../../src/modules/audit';
+import { DocumentStorage } from '../../src/modules/lifecycle/document-storage';
 import { startApp, type TestApp } from '../app';
 import { fernhill, type Fernhill, type Person } from '../approvals/fernhill';
 import { overtakenBy } from '../overtaken';
@@ -476,6 +477,34 @@ describe('documents', () => {
       expect(res.body.code).toBe('document_changed');
       expect(await filedAs(id)).toEqual(['other', true]);
       expect(await recorded()).toEqual([]);
+    });
+
+    it('are not removed by someone who may not touch them since a moment ago', async () => {
+      const { id } = await given('other');
+      const res = await overtakenBy(
+        t.prisma,
+        (tx) => tx.document.update({ where: { id }, data: { aboutPay: true } }),
+        () => f.ines.client.delete(documentUrl(id)),
+      );
+      expect([res.status, res.body.code]).toEqual([409, 'document_changed']);
+      await f.sol.client.get(downloadUrl(id)).expect(200);
+    });
+
+    it('are not there for someone who was about to open them', async () => {
+      const { id } = await given('other');
+      const row = await t.prisma.document.findUniqueOrThrow({ where: { id } });
+      await t.app.get(DocumentStorage).remove(row.storageKey);
+      // The row is still there, so we have lost a file. That must not look like a normal day.
+      await f.sol.client.get(downloadUrl(id)).expect(500);
+
+      const open = jest.spyOn(t.app.get(DocumentStorage), 'open');
+      open.mockImplementationOnce(async () => {
+        await t.prisma.document.delete({ where: { id } });
+        throw new Error('no such file');
+      });
+      const res = await f.sol.client.get(downloadUrl(id)).expect(404);
+      open.mockRestore();
+      expect(res.body.code).toBe('not_found');
     });
 
     it('can be removed once when two people do it at the same moment', async () => {

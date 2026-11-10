@@ -56,6 +56,11 @@ A cell says **whose** records the role may act on.
 - Everyone can see how overtime is counted, because it is about their own time. Changing it needs
   `overtime_policy.update`. A change starts on a later day, so it never touches time that somebody
   has entered.
+- Which benefits someone has can say something about their health. Neither their manager nor a
+  company admin sees them, so choices are not in the audit log. A company admin can tell that
+  someone is in a plan, because its terms cannot change any more, and not who.
+- Only the person chooses or leaves a benefit, and nobody can do it for them. When people can
+  choose is decided with `benefit_plan.update`, and everyone with `benefit_plan.read` can see it.
 - `pay_details.update` lets employees choose their pension rate, for periods that have not been
   paid. The levy category is set by a payroll admin, who can also correct both for earlier days.
 - `bank_account.read` shows the whole number to payroll admins. The person sees the holder and the

@@ -67,3 +67,32 @@ export type SaveEnrolmentWindow = z.infer<typeof saveEnrolmentWindowSchema>;
 
 export const enrolmentWindowSchema = z.object({ id: idSchema, ...windowFields });
 export type EnrolmentWindowDetails = z.infer<typeof enrolmentWindowSchema>;
+
+/** For the person who is signed in. False leaves the plan. */
+export const chooseBenefitSchema = z.strictObject({ planId: idSchema, enrolled: z.boolean() });
+export type ChooseBenefit = z.infer<typeof chooseBenefitSchema>;
+
+export const enrolmentSchema = z.object({
+  plan: benefitPlanSchema.pick({ id: true, code: true, name: true, kind: true }),
+  /** The first day in the plan, which can be one to come. */
+  from: daySchema,
+  /** The first day out of it: what they chose, the end of the plan, or the end of their job. */
+  to: daySchema.nullable(),
+});
+export type EnrolmentDetails = z.infer<typeof enrolmentSchema>;
+
+export const enrolmentListSchema = z.object({
+  /** Oldest first. Two entries for the same plan never touch. */
+  items: z.array(enrolmentSchema),
+  /** Only for the person. Null while they cannot choose anything. */
+  choosing: z
+    .object({
+      /** The first day that a choice made today counts for. */
+      startsOn: daySchema,
+      /** The first day on which they cannot choose any more. */
+      closesOn: daySchema,
+    })
+    .nullable()
+    .optional(),
+});
+export type EnrolmentList = z.infer<typeof enrolmentListSchema>;

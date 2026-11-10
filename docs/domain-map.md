@@ -72,6 +72,8 @@ flowchart BT
   leave --> audit
   leave --> people
   leave --> approvals
+  benefits --> companies
+  benefits --> audit
   benefits --> people
   lifecycle --> people
   lifecycle --> audit
@@ -102,8 +104,8 @@ Payloads carry IDs, never copies of records, and **never an amount**.
 | `company.created` | companies | leave |
 | `holidays.changed` | companies | leave, payroll |
 | `employee.hired` | people | lifecycle, leave, notifications |
-| `employee.terminated` | people | lifecycle, leave, benefits, identity |
-| `employee.termination_undone` | people | lifecycle, leave, benefits |
+| `employee.terminated` | people | lifecycle, leave, identity |
+| `employee.termination_undone` | people | lifecycle, leave |
 | `job.changed` | people | reporting, leave, payroll |
 | `user.role_granted` | identity | notifications |
 | `compensation.changed` | people | payroll, reporting |
@@ -115,6 +117,10 @@ Payloads carry IDs, never copies of records, and **never an amount**.
 | `leave.approved`, `leave.cancelled` | leave | payroll, notifications |
 | `enrolment.changed` | benefits | payroll |
 | `payroll.run_finalised` | payroll | integrations, notifications, reporting |
+
+Benefits and payroll do not listen for a last day. They ask `people` for it whenever they work out
+which days count, so they are never behind and there is nothing to undo. `job.changed` tells
+payroll which days are different, also for benefits.
 
 ## Shared words
 

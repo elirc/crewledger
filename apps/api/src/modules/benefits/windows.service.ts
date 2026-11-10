@@ -140,7 +140,7 @@ const columns = ({ opensOn, closesOn, startsOn }: SaveEnrolmentWindow) => ({
   startsOn: toDate(startsOn),
 });
 
-const describeWindow = (row: EnrolmentWindow): EnrolmentWindowDetails => ({
+export const describeWindow = (row: EnrolmentWindow): EnrolmentWindowDetails => ({
   id: row.id,
   opensOn: toDay(row.opensOn),
   closesOn: toDay(row.closesOn),

@@ -98,9 +98,9 @@ For someone who is leaving, a change without an end gets the end date as its `ef
 same as one that was only meant until then. `ends_with_employment` keeps the two apart, because
 only the first goes on when the person stays after all.
 
-The dated tables of payroll go on after the employment. Payroll always reads them together with
-the last day, so nothing has to be closed when someone leaves, or come back when they stay. They
-have no `ends_with_employment`.
+The dated tables of payroll and benefits go on after the employment. Both always read them
+together with the last day, so nothing has to be closed when someone leaves, or come back when
+they stay. They have no `ends_with_employment`.
 
 `superseded_at` is the only column that is ever updated, and only once. Nothing else is
 overwritten, so we can answer two different questions:
@@ -151,6 +151,7 @@ erDiagram
   pay_periods ||--o{ payroll_runs : "is paid by"
   payroll_runs ||--o{ payslips : issues
   employees ||--o{ payslips : receives
+  employees ||--o{ benefit_enrolments : "chooses over time"
   benefit_plans ||--o{ benefit_enrolments : "is chosen in"
 ```
 
@@ -250,6 +251,25 @@ A bank file has to use the accounts that were in use when the run was approved. 
 changed since then, finalising stops and says whose. Otherwise the approval would say nothing about
 where the money goes. A payment keeps the ID of the row that it used, because the times alone
 cannot always tell.
+
+### Benefits
+
+A `benefit_plans` row has one premium, which the employee and the employer share, and the days on
+which the plan is there. As soon as someone has chosen it, only its name and its end can change.
+People agreed to have that amount taken from their pay, and a correction calculates old periods
+again. A new premium is a new plan, and people choose again.
+
+A choice never changes a day that is over. In an enrolment window, everyone chooses for the same
+day, `starts_on`, and the window closes before that. Someone new can also choose in their first 30
+days, without a window. That counts from the day on which they choose, or from their first day of
+work. A plan that begins later starts when it begins.
+
+`benefit_enrolments` keeps what people chose, with the same dates as the tables about
+[facts that change](#effective-dating). Every person has a history for each plan, because they can
+be in several. The rows go on after the last day at work and after the end of the plan, so both can
+move without anyone choosing again. Someone is in a plan on the days that the row, the plan and the
+employment have in common. `enrolledDays` in the `benefits` module works them out, and nothing else
+should read the rows.
 
 ### Payslips
 

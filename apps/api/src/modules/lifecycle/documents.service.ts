@@ -131,7 +131,7 @@ export class DocumentsService {
       fileName: row.fileName,
       mediaType: row.mediaType as DocumentMediaType,
       sizeBytes: row.sizeBytes,
-      content: await this.storage.open(row.storageKey),
+      content: await this.contentOf(row),
     };
   }
 
@@ -192,6 +192,20 @@ export class DocumentsService {
     const row = await this.prisma.client.document.findFirst({ where: { companyId, id } });
     if (!row) throw AppError.notFound('The document');
     return row;
+  }
+
+  /**
+   * Someone can remove the document after we have looked it up. Then it is not there any more, and
+   * that is all. But a file that is missing while its row is still there is lost, and that has to
+   * stay an error.
+   */
+  private async contentOf({ companyId, id, storageKey }: Document): Promise<Readable> {
+    try {
+      return await this.storage.open(storageKey);
+    } catch (error) {
+      const rows = await this.prisma.client.document.count({ where: { companyId, id } });
+      throw rows === 0 ? AppError.notFound('The document') : error;
+    }
   }
 
   /** The document, if the actor may correct and remove it. */

@@ -53,6 +53,13 @@ export interface DomainEvents {
   'leave.cancelled': { requestId: string; employeeId: string; from: Day; to: Day };
   /** The hours on these days can be paid from now on. */
   'timesheet.approved': { timesheetId: string; employeeId: string; from: Day; to: Day };
+  /**
+   * The days on which someone may be in other benefit plans. It never says which ones, because
+   * that can say something about their health. The employee is null when a plan ends on another
+   * day, which concerns everybody who is in it.
+   * When someone leaves, or stays after all, there is only `job.changed`, with the same days.
+   */
+  'enrolment.changed': { employeeId: string | null; effectiveFrom: Day; effectiveTo: Day | null };
   /** Also when an HR partner gets more departments, because that shows them more salaries. */
   'user.role_granted': {
     userId: string;

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ApprovalsModule } from './modules/approvals';
 import { AuditModule } from './modules/audit';
+import { BenefitsModule } from './modules/benefits';
 import { CompaniesModule } from './modules/companies';
 import { IdentityModule } from './modules/identity';
 import { IntegrationsModule } from './modules/integrations';
@@ -16,6 +17,7 @@ import { TimeModule } from './modules/time';
   imports: [
     ApprovalsModule,
     AuditModule,
+    BenefitsModule,
     CompaniesModule,
     IdentityModule,
     IntegrationsModule,

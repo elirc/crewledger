@@ -67,13 +67,13 @@ export class PlansService {
     const { currency } = await this.companies.details(companyId);
     return orCodeTaken(() =>
       this.prisma.transaction(async (tx) => {
-        // Nobody can choose it until we are done, not even the first to do so.
+        // Nobody can choose it until we are done, see `lockPlan`.
         await tx.$queryRaw`
           SELECT 1 FROM benefit_plans WHERE company_id = ${companyId}::uuid AND id = ${id}::uuid
           FOR UPDATE`;
         const key = { companyId_id: { companyId, id } };
         const row = await tx.benefitPlan.findUnique({ where: key });
-        if (!row) throw AppError.notFound('The benefit plan');
+        if (!row) throw planNotFound();
         const before = valuesOf(row);
         const fields = (Object.keys(before) as Field[]).filter(
           (field) => before[field] !== input[field],
@@ -121,6 +121,21 @@ export class PlansService {
       effectiveTo: last,
     });
   }
+}
+
+export const planNotFound = () => AppError.notFound('The benefit plan');
+
+/**
+ * A plan that someone is about to choose, or not to have any more. It waits for a change of the
+ * plan that is under way. Two people can choose the same plan at once.
+ */
+export async function lockPlan(tx: Db, companyId: string, id: string): Promise<BenefitPlan> {
+  await tx.$queryRaw`
+    SELECT 1 FROM benefit_plans WHERE company_id = ${companyId}::uuid AND id = ${id}::uuid
+    FOR KEY SHARE`;
+  const plan = await tx.benefitPlan.findUnique({ where: { companyId_id: { companyId, id } } });
+  if (!plan) throw planNotFound();
+  return plan;
 }
 
 const columns = ({ activeFrom, activeTo, ...rest }: SaveBenefitPlan) => ({

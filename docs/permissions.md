@@ -179,12 +179,16 @@ A company admin sees nobody's pay, and also manages things that could open it. S
   closes the document to people, maybe also to whoever does it. Taking it off needs
   `compensation.read`, because it opens the document to more of them. In your own file you can
   only correct and remove what you added yourself, also as a company admin. Otherwise a contract
-  or a warning could disappear. The audit log keeps who did it, and which kind of document it was.
+  or a warning could disappear. That goes the other way round as well: a signed contract that
+  someone uploads themself stays theirs to remove, so HR has to add what HR has to keep. The audit
+  log keeps who did it, and which kind of document it was.
 - **Copies of ID cards.** An `id_check` shows the whole national ID to everyone who has
   `document.read` for that person, so also to HR partners and company admins. Someone has to
   look at the card, and they are the ones who do.
 - **Who looked.** When someone opens a document about pay or a copy of an ID card, and it is not
-  their own, that is in the audit log.
+  their own, that is in the audit log. What counts is how the document is filed at that moment.
+  When someone changes that, it is in the log too, as `document.corrected`, with what it was
+  before. So to find out who saw a card, look at both.
 - **Audit log.** It records that pay changed and who changed it, never the amount.
 
 ## Checklists

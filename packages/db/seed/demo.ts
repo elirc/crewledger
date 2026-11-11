@@ -1,5 +1,6 @@
 import { toDate } from '@crewledger/dates';
 import { hashPassword, type AssignedRole, type PrismaClient } from '../src';
+import { seedBenefits } from './benefits';
 import { seedHolidayCalendars } from './holidays';
 import { seedLeave } from './leave';
 import { seedPayroll } from './payroll';
@@ -201,6 +202,11 @@ export async function seedDemo(prisma: PrismaClient) {
     company.timeZone,
     onShifts.map((name) => employeeIds.get(name)!),
   );
+  await seedBenefits(prisma, companyId, [
+    { employeeId: employeeIds.get('Hana Brook')!, codes: ['HEALTH', 'LIFE'] },
+    { employeeId: employeeIds.get('Petra Vance')!, codes: ['HEALTH', 'GYM'] },
+    { employeeId: employeeIds.get('Greta Holm')!, codes: ['GYM'] },
+  ]);
   await prisma.ssoConnection.create({
     data: { companyId, issuer: 'https://login.fernhill.example', emailDomain: 'fernhill.example' },
   });

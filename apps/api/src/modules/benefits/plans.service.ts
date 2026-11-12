@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { BenefitPlanDetails, SaveBenefitPlan } from '@crewledger/contracts';
-import { toDate, toDay, type Day } from '@crewledger/dates';
+import { toDate, toDay, type Day, type DayRange } from '@crewledger/dates';
 import { Prisma, type BenefitPlan, type Db } from '@crewledger/db';
 import { money } from '@crewledger/money';
 import { AccessService } from '../../platform/access.service';
@@ -10,6 +10,8 @@ import { PrismaService } from '../../platform/prisma.service';
 import { AppError } from '../../platform/problem';
 import { AuditService } from '../audit';
 import { CompaniesService } from '../companies';
+import { PeopleService } from '../people';
+import { wouldAddSecond } from './enrolled-days';
 
 type Field = keyof SaveBenefitPlan;
 
@@ -24,6 +26,7 @@ export class PlansService {
     private readonly outbox: Outbox,
     private readonly audit: AuditService,
     private readonly companies: CompaniesService,
+    private readonly people: PeopleService,
   ) {}
 
   /** Every plan, also the ones that are over or have yet to begin. */
@@ -86,9 +89,7 @@ export class PlansService {
         });
         if (enrolments > 0) {
           assertTermsStay(fields);
-          if (fields.includes('activeTo')) {
-            await this.moveEnd(tx, actor, before.activeTo, input.activeTo);
-          }
+          if (fields.includes('activeTo')) await this.moveEnd(tx, actor, row, input.activeTo);
         }
         const updated = await tx.benefitPlan.update({ where: key, data: columns(input) });
         await this.audit.record(tx, actor, 'benefit_plan.updated', target(row), {
@@ -106,33 +107,65 @@ export class PlansService {
   /** Everybody in the plan is out of it sooner, or stays in it for longer. */
   private async moveEnd(
     tx: Db,
-    { companyId, today }: UserActor,
-    from: Day | null,
+    actor: UserActor,
+    plan: BenefitPlan,
     to: Day | null,
   ): Promise<void> {
+    const from = plan.activeTo && toDay(plan.activeTo);
     const [first, last = null] = [from, to].filter((day) => day !== null).sort();
-    if (first! < today) {
+    const days = { from: first!, to: last };
+    if (days.from < actor.today) {
       const message = 'People were in this plan, so the days that are over cannot change';
       throw AppError.conflict('plan_days_are_over', message, [{ path: 'activeTo', message }]);
     }
-    await this.outbox.publish(tx, companyId, 'enrolment.changed', {
+    if (days.from === from) await this.assertNobodyGetsTwo(tx, actor, plan, days);
+    await this.outbox.publish(tx, actor.companyId, 'enrolment.changed', {
       employeeId: null,
-      effectiveFrom: first!,
-      effectiveTo: last,
+      effectiveFrom: days.from,
+      effectiveTo: days.to,
     });
+  }
+
+  /**
+   * People who knew that the plan would end have chosen what comes after it. With a later end they
+   * would pay for both, and could not leave either before the next window.
+   */
+  private async assertNobodyGetsTwo(
+    tx: Db,
+    { companyId, today }: UserActor,
+    { id: planId, kind }: BenefitPlan,
+    added: DayRange,
+  ): Promise<void> {
+    const rows = await tx.benefitEnrolment.findMany({
+      where: { companyId, plan: { kind }, supersededAt: null },
+      orderBy: { effectiveFrom: 'asc' },
+      include: { plan: true },
+    });
+    const choices = new Map<string, typeof rows>();
+    for (const row of rows) {
+      choices.set(row.employeeId, [...(choices.get(row.employeeId) ?? []), row]);
+    }
+    for (const [employeeId, theirs] of choices) {
+      if (!wouldAddSecond(theirs, planId, added)) continue;
+      const { to: lastDay } = await this.people.employment(companyId, employeeId, tx);
+      // Until then it can be taken back, and they would be in both plans after all.
+      if (lastDay !== null && lastDay <= today) continue;
+      const message = `Someone who chose this plan has another ${kind} plan from ${added.from} on. Make a new plan instead`;
+      throw AppError.conflict('plan_was_replaced', message, [{ path: 'activeTo', message }]);
+    }
   }
 }
 
 export const planNotFound = () => AppError.notFound('The benefit plan');
 
 /**
- * A plan that someone is about to choose, or not to have any more. It waits for a change of the
- * plan that is under way. Two people can choose the same plan at once.
+ * A plan that someone is about to choose, or not to have any more. Two people can choose at once,
+ * but not while a plan is being changed. That can be any plan of the company, because whether one
+ * may end later depends on who has chosen another.
  */
 export async function lockPlan(tx: Db, companyId: string, id: string): Promise<BenefitPlan> {
   await tx.$queryRaw`
-    SELECT 1 FROM benefit_plans WHERE company_id = ${companyId}::uuid AND id = ${id}::uuid
-    FOR KEY SHARE`;
+    SELECT 1 FROM benefit_plans WHERE company_id = ${companyId}::uuid FOR KEY SHARE`;
   const plan = await tx.benefitPlan.findUnique({ where: { companyId_id: { companyId, id } } });
   if (!plan) throw planNotFound();
   return plan;

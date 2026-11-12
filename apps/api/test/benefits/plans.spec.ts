@@ -1,5 +1,6 @@
 import type { BenefitPlanDetails } from '@crewledger/contracts';
 import { startApp, type TestApp } from '../app';
+import { lockPlan } from '../../src/modules/benefits/plans.service';
 import { fernhill, type Fernhill } from '../approvals/fernhill';
 import { at } from '../leave/helpers';
 import { overtakenBy } from '../overtaken';
@@ -116,6 +117,78 @@ describe('benefit plans', () => {
       at(t, '2027-07-02T15:00:00Z');
       const res = await save(id, { ...HEALTH, activeTo: null }).expect(409);
       expect(res.body.code).toBe('plan_days_are_over');
+    });
+
+    describe('and one that comes after it', () => {
+      const old = { ...HEALTH, activeTo: '2027-01-01' };
+      const next = { ...HEALTH, code: 'HEALTH_2027', activeFrom: '2027-01-01' };
+      let nextId: string;
+      beforeEach(async () => {
+        await save(id, old).expect(200);
+        nextId = await addPlan(t, f.companyId, next);
+      });
+
+      it('do not go on for people who have chosen the next one', async () => {
+        await enrol(t, f.petra.employee, nextId, '2027-01-01');
+        for (const activeTo of ['2027-02-01', null]) {
+          const res = await save(id, { ...old, activeTo }).expect(409);
+          expect(res.body).toMatchObject({
+            code: 'plan_was_replaced',
+            errors: [{ path: 'activeTo' }],
+          });
+        }
+        await save(id, { ...old, activeTo: '2026-12-01' }).expect(200);
+      });
+
+      it('go on when the next one is called off before it begins', async () => {
+        await enrol(t, f.petra.employee, nextId, '2027-01-01');
+        await save(nextId, { ...next, activeTo: next.activeFrom }).expect(200);
+        await save(id, { ...old, activeTo: null }).expect(200);
+        // And that cannot be turned around, for the same reason.
+        const res = await save(nextId, next).expect(409);
+        expect(res.body.code).toBe('plan_was_replaced');
+      });
+
+      it('go on for people in a plan of another kind, or who were in both already', async () => {
+        const gym = await addPlan(t, f.companyId, GYM);
+        const extra = await addPlan(t, f.companyId, { ...HEALTH, code: 'DENTAL' });
+        await enrol(t, f.petra.employee, gym, '2027-01-01');
+        await enrol(t, f.petra.employee, extra, '2026-06-01');
+        await save(id, { ...old, activeTo: null }).expect(200);
+      });
+
+      it('go on when the one who chose the next plan has left', async () => {
+        await enrol(t, f.petra.employee, nextId, '2027-01-01');
+        const endOn = (day: string) =>
+          t.prisma.employee.update({
+            where: { id: f.petra.employee.id },
+            data: { endDate: new Date(day) },
+          });
+        // Tomorrow, so it can still be taken back.
+        await endOn('2026-11-11');
+        await save(id, { ...old, activeTo: null }).expect(409);
+        await endOn('2026-11-10');
+        await save(id, { ...old, activeTo: null }).expect(200);
+      });
+
+      it('do not go on while someone is choosing the next one', async () => {
+        const res = await overtakenBy(
+          t.prisma,
+          async (tx) => {
+            await lockPlan(tx, f.companyId, nextId);
+            await tx.benefitEnrolment.create({
+              data: {
+                companyId: f.companyId,
+                employeeId: f.petra.employee.id,
+                planId: nextId,
+                effectiveFrom: new Date('2027-01-01'),
+              },
+            });
+          },
+          () => save(id, { ...old, activeTo: null }),
+        );
+        expect([res.status, res.body.code]).toEqual([409, 'plan_was_replaced']);
+      });
     });
 
     it('do not get new terms while someone is choosing them', async () => {

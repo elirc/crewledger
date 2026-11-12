@@ -1,0 +1,52 @@
+enum NotificationKind {
+  approval_requested
+  approval_completed
+  employee_hired
+  payroll_run_finalised
+  role_granted
+  bank_account_changed
+
+  @@map("notification_kind")
+}
+
+/// Something that one person was told, in the app, by email or both. It stays after they lose the
+/// right to look it up, so it says as little as possible. See docs/permissions.md.
+model Notification {
+  id        String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId String           @map("company_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  /// The event that it is about. Not a foreign key, because the outbox gets cleaned.
+  eventId   String           @map("event_id") @db.Uuid
+  kind      NotificationKind
+  /// Never holds an amount, a reason for leave, whose pay changes or any part of an account number.
+  title     String
+  /// Where to go from here, as a path in the web app. Null when there is no page for it.
+  link      String?
+  /// What the person had chosen at that moment. At least one of the two.
+  inApp     Boolean          @map("in_app")
+  byEmail   Boolean          @map("by_email")
+  readAt    DateTime?        @map("read_at") @db.Timestamptz(3)
+  emailedAt DateTime?        @map("emailed_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [companyId, userId], references: [companyId, id])
+
+  @@unique([eventId, userId])
+  @@index([companyId, userId, id])
+  @@map("notifications")
+}
+
+/// How someone wants to be told about one kind of thing. Without a row it is both ways.
+model NotificationPreference {
+  companyId String           @map("company_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  kind      NotificationKind
+  inApp     Boolean          @map("in_app")
+  byEmail   Boolean          @map("by_email")
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [companyId, userId], references: [companyId, id])
+
+  @@id([userId, kind])
+  @@map("notification_preferences")
+}

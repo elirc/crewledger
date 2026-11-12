@@ -135,7 +135,6 @@ const choices = (db: Db, planId: string): DatedTable<{ planId: string }> => ({
     return rows.map((row) => ({ ...row, endsWithEmployment: false }));
   },
   fact: (row) => ({ planId: row.planId }),
-  decision: (row) => ({ planId: row.planId }),
   supersede: (whose, ids, supersededAt) =>
     db.benefitEnrolment.updateMany({
       where: { ...whose, id: { in: ids } },

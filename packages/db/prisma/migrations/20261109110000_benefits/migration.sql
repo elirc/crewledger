@@ -82,8 +82,9 @@ ALTER TABLE "benefit_enrolments" ADD CONSTRAINT "benefit_enrolments_dates"
 -- Choices that start before the window closes would change days that are over, and may be paid.
 ALTER TABLE "enrolment_windows" ADD CONSTRAINT "enrolment_windows_dates"
   CHECK ("opens_on" < "closes_on" AND "closes_on" <= "starts_on");
+-- A plan that ends on its first day was called off. People may have chosen it, so it has to stay.
 ALTER TABLE "benefit_plans" ADD CONSTRAINT "benefit_plans_dates"
-  CHECK ("active_to" > "active_from");
+  CHECK ("active_to" >= "active_from");
 
 -- Payroll takes the employee's share from their pay, so neither share can be below zero.
 ALTER TABLE "benefit_plans" ADD CONSTRAINT "benefit_plans_amounts"

@@ -257,7 +257,8 @@ cannot always tell.
 A `benefit_plans` row has one premium, which the employee and the employer share, and the days on
 which the plan is there. As soon as someone has chosen it, only its name and its end can change.
 People agreed to have that amount taken from their pay, and a correction calculates old periods
-again. A new premium is a new plan, and people choose again.
+again. A new premium is a new plan, and people choose again. A plan that has a mistake in it can be
+called off before it begins, by letting it end on its first day.
 
 A choice never changes a day that is over. In an enrolment window, everyone chooses for the same
 day, `starts_on`, and the window closes before that. Someone new can also choose in their first 30

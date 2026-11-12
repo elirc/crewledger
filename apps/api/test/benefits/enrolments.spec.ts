@@ -170,6 +170,18 @@ describe('enrolments', () => {
     expect(await enrolled(f.petra)).toEqual([['HEALTH', '2026-01-01', null]]);
   });
 
+  it('are none in a plan that was called off, and nobody can choose it', async () => {
+    const next = { ...HEALTH, code: 'HEALTH_2027', activeFrom: '2027-01-01' };
+    const nextId = await addPlan(t, f.companyId, next);
+    expect(await chosen(f.petra, nextId)).toEqual([['HEALTH_2027', '2027-01-01', null]]);
+    await f.ines.client
+      .put(`/api/app/benefit-plans/${nextId}`)
+      .send({ ...next, activeTo: next.activeFrom })
+      .expect(200);
+    expect(await enrolled(f.petra)).toEqual([]);
+    expect(await refusal(f.hana, nextId)).toBe('plan_not_offered');
+  });
+
   describe('of someone who leaves', () => {
     const termination = ({ employee }: Person) => `/api/app/employees/${employee.id}/termination`;
     const leave = (person: Person, endDate: Day) =>

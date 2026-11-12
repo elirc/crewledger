@@ -170,6 +170,29 @@ describe('enrolments', () => {
     expect(await enrolled(f.petra)).toEqual([['HEALTH', '2026-01-01', null]]);
   });
 
+  it('show someone that the old plan goes on after all, when they choose the next one', async () => {
+    await t.prisma.benefitPlan.update({
+      where: { id: health },
+      data: { activeTo: new Date('2027-01-01') },
+    });
+    await enrol(t, f.petra.employee, health, '2026-01-01');
+    const next = { ...HEALTH, code: 'HEALTH_2027', activeFrom: '2027-01-01' };
+    const nextId = await addPlan(t, f.companyId, next);
+    const res = await overtakenBy(
+      t.prisma,
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM benefit_plans WHERE id = ${health}::uuid FOR UPDATE`;
+        await tx.benefitPlan.update({ where: { id: health }, data: { activeTo: null } });
+      },
+      () => choose(f.petra, nextId),
+    );
+    // The window is still open, so Petra can leave one of them.
+    expect(summary(res.body)).toEqual([
+      ['HEALTH', '2026-01-01', null],
+      ['HEALTH_2027', '2027-01-01', null],
+    ]);
+  });
+
   it('are none in a plan that was called off, and nobody can choose it', async () => {
     const next = { ...HEALTH, code: 'HEALTH_2027', activeFrom: '2027-01-01' };
     const nextId = await addPlan(t, f.companyId, next);

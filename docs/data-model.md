@@ -272,6 +272,10 @@ move without anyone choosing again. Someone is in a plan on the days that the ro
 employment have in common. `enrolledDays` in the `benefits` module works them out, and nothing else
 should read the rows.
 
+People can be in two plans of one kind, such as a basic and an extra life cover, but only when they
+chose both. So a plan cannot get a later end when that would put someone into two of them who is
+not in both until then.
+
 ### Payslips
 
 `payslips` holds one row per run and employee, with a unique constraint on the pair. Gross,

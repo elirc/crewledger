@@ -1,5 +1,5 @@
 import { toDate, type Day } from '@crewledger/dates';
-import { choosingOn, enrolledDays } from './enrolled-days';
+import { choosingOn, enrolledDays, wouldAddSecond } from './enrolled-days';
 
 describe('choosing', () => {
   const window = { opensOn: '2026-11-09', closesOn: '2026-11-21', startsOn: '2027-01-01' };
@@ -30,18 +30,19 @@ describe('choosing', () => {
   });
 });
 
+const plan = (id: string, activeFrom: Day, activeTo: Day | null) => ({
+  id,
+  activeFrom: toDate(activeFrom),
+  activeTo: activeTo === null ? null : toDate(activeTo),
+});
+const health = plan('health', '2026-01-01', null);
+const row = (of: typeof health, from: Day, to: Day | null) => ({
+  plan: of,
+  effectiveFrom: toDate(from),
+  effectiveTo: to === null ? null : toDate(to),
+});
+
 describe('enrolled days', () => {
-  const plan = (id: string, activeFrom: Day, activeTo: Day | null) => ({
-    id,
-    activeFrom: toDate(activeFrom),
-    activeTo: activeTo === null ? null : toDate(activeTo),
-  });
-  const health = plan('health', '2026-01-01', null);
-  const row = (of: typeof health, from: Day, to: Day | null) => ({
-    plan: of,
-    effectiveFrom: toDate(from),
-    effectiveTo: to === null ? null : toDate(to),
-  });
   const always = { from: '2024-01-01', to: null };
   const daysOf = (...args: Parameters<typeof enrolledDays<typeof health>>) =>
     enrolledDays(...args).map((days) => [days.plan.id, days.from, days.to]);
@@ -64,6 +65,11 @@ describe('enrolled days', () => {
     expect(daysOf(rows, { ...always, to: '2026-05-15' })).toEqual([]);
   });
 
+  it('are none in a plan that was called off', () => {
+    const rows = [row(plan('health', '2027-01-01', '2027-01-01'), '2027-01-01', null)];
+    expect(daysOf(rows, always)).toEqual([]);
+  });
+
   it('go on when someone left and came back on the same day, and not after a gap', () => {
     const rows = [
       row(health, '2026-01-01', '2026-03-01'),
@@ -76,5 +82,45 @@ describe('enrolled days', () => {
       ['gym', '2026-02-01', '2026-03-01'],
       ['health', '2026-04-02', null],
     ]);
+  });
+});
+
+describe('a later end adds a second plan', () => {
+  const old = plan('old', '2026-01-01', '2027-01-01');
+  const next = plan('next', '2027-01-01', null);
+  const inOld = row(old, '2026-01-01', null);
+  const longer = { from: '2027-01-01', to: '2027-02-01' };
+
+  it.each<[string, ReturnType<typeof row>[], boolean]>([
+    ['nothing else was chosen', [inOld], false],
+    ['the other one starts at the old end', [inOld, row(next, '2027-01-01', null)], true],
+    ['it starts during the new days', [inOld, row(next, '2027-01-31', null)], true],
+    ['it starts after the new days', [inOld, row(next, '2027-02-01', null)], false],
+    [
+      'they left the old one',
+      [row(old, '2026-01-01', '2027-01-01'), row(next, '2027-01-01', null)],
+      false,
+    ],
+    [
+      'the other one was called off',
+      [inOld, row(plan('next', '2027-01-01', '2027-01-01'), '2027-01-01', null)],
+      false,
+    ],
+    ['they were in both already', [inOld, row(health, '2026-06-01', null)], false],
+    [
+      'they were in both, and left and came back',
+      [inOld, row(health, '2026-06-01', '2027-01-01'), row(health, '2027-01-01', null)],
+      false,
+    ],
+  ])('when %s', (_what, rows, expected) => {
+    expect(wouldAddSecond(rows, 'old', longer)).toBe(expected);
+  });
+
+  it('also when a plan that was called off is offered after all', () => {
+    const rows = [
+      row(health, '2026-01-01', null),
+      row(plan('next', '2027-01-01', '2027-01-01'), '2027-01-01', null),
+    ];
+    expect(wouldAddSecond(rows, 'next', { from: '2027-01-01', to: null })).toBe(true);
   });
 });

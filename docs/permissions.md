@@ -57,8 +57,9 @@ A cell says **whose** records the role may act on.
   `overtime_policy.update`. A change starts on a later day, so it never touches time that somebody
   has entered.
 - Which benefits someone has can say something about their health. Neither their manager nor a
-  company admin sees them, so choices are not in the audit log. A company admin can tell that
-  someone is in a plan, because its terms cannot change any more, and not who.
+  company admin sees them, so choices are not in the audit log. When a company admin cannot change
+  a plan any more, that tells them that someone has chosen it, or the one that comes after it, and
+  not who.
 - Only the person chooses or leaves a benefit, and nobody can do it for them. When people can
   choose is decided with `benefit_plan.update`, and everyone with `benefit_plan.read` can see it.
 - `pay_details.update` lets employees choose their pension rate, for periods that have not been

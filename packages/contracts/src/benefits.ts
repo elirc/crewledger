@@ -16,7 +16,10 @@ const planFields = {
   /** How much of the premium the employer pays, in basis points. The employee pays the rest. */
   employerShareBps: z.number().int().min(0).max(10_000),
   activeFrom: daySchema,
-  /** The first day on which nobody is in it any more. Null while no end is planned. */
+  /**
+   * The first day on which nobody is in it any more. Null while no end is planned. A plan that
+   * ends on its first day was called off, and nobody is ever in it.
+   */
   activeTo: daySchema.nullable(),
 };
 
@@ -30,9 +33,9 @@ export const saveBenefitPlanSchema = z
     /** For one person and one month, both shares together, in the currency of the company. */
     monthlyPremiumMinor: z.number().int().min(1, 'Enter an amount').max(100_000_00),
   })
-  .refine(({ activeFrom, activeTo }) => activeTo === null || activeFrom < activeTo, {
+  .refine(({ activeFrom, activeTo }) => activeTo === null || activeFrom <= activeTo, {
     path: ['activeTo'],
-    message: 'Choose a day after the first one',
+    message: 'Choose the first day or a later one',
   });
 export type SaveBenefitPlan = z.infer<typeof saveBenefitPlanSchema>;
 

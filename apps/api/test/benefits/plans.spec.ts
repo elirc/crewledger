@@ -53,7 +53,7 @@ describe('benefit plans', () => {
       [{ code: 'health cover' }, 'code'],
       [{ employerShareBps: 10_001 }, 'employerShareBps'],
       [{ monthlyPremiumMinor: 0 }, 'monthlyPremiumMinor'],
-      [{ activeTo: HEALTH.activeFrom }, 'activeTo'],
+      [{ activeTo: '2024-12-31' }, 'activeTo'],
     ];
     for (const [change, path] of cases) {
       const res = await f.ines.client.post(url).send({ ...HEALTH, ...change });

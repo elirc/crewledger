@@ -70,6 +70,8 @@ export class PlansService {
     const { currency } = await this.companies.details(companyId);
     return orCodeTaken(() =>
       this.prisma.transaction(async (tx) => {
+        // One change of the company's plans at a time, because `moveEnd` looks at the others.
+        await this.companies.lock(tx, companyId);
         // Nobody can choose it until we are done, see `lockPlan`.
         await tx.$queryRaw`
           SELECT 1 FROM benefit_plans WHERE company_id = ${companyId}::uuid AND id = ${id}::uuid

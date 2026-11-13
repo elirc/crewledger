@@ -1,6 +1,7 @@
 import type { BenefitPlanDetails } from '@crewledger/contracts';
 import { startApp, type TestApp } from '../app';
 import { lockPlan } from '../../src/modules/benefits/plans.service';
+import { CompaniesService } from '../../src/modules/companies';
 import { fernhill, type Fernhill } from '../approvals/fernhill';
 import { at } from '../leave/helpers';
 import { overtakenBy } from '../overtaken';
@@ -169,6 +170,20 @@ describe('benefit plans', () => {
         await save(id, { ...old, activeTo: null }).expect(409);
         await endOn('2026-11-10');
         await save(id, { ...old, activeTo: null }).expect(200);
+      });
+
+      it('do not go on while another admin offers the next one after all', async () => {
+        await enrol(t, f.petra.employee, nextId, '2027-01-01');
+        await save(nextId, { ...next, activeTo: next.activeFrom }).expect(200);
+        const res = await overtakenBy(
+          t.prisma,
+          async (tx) => {
+            await t.app.get(CompaniesService).lock(tx, f.companyId);
+            await tx.benefitPlan.update({ where: { id: nextId }, data: { activeTo: null } });
+          },
+          () => save(id, { ...old, activeTo: null }),
+        );
+        expect([res.status, res.body.code]).toEqual([409, 'plan_was_replaced']);
       });
 
       it('do not go on while someone is choosing the next one', async () => {

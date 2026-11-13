@@ -7,6 +7,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { EventRegistry, type DomainEvent } from '../src/platform/events';
 import { configureHttp } from '../src/platform/http';
+import { Mailer, type Email } from '../src/platform/mailer';
 
 /** Starts the real application against this Jest worker's own database. */
 export async function startApp(
@@ -16,6 +17,12 @@ export async function startApp(
   const builder = Test.createTestingModule({
     imports: [AppModule],
     controllers: options.controllers ?? [],
+  });
+  const emails: Email[] = [];
+  builder.overrideProvider(Mailer).useValue({
+    send: async (email: Email) => {
+      emails.push(email);
+    },
   });
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({
@@ -30,7 +37,12 @@ export async function startApp(
     app,
     prisma: db.prisma,
     make,
-    reset: db.reset,
+    reset: async () => {
+      emails.length = 0;
+      await db.reset();
+    },
+    /** What would have been sent since the last reset. There is no mail server in these tests. */
+    emails,
     /** A guest. */
     http: () => request(app.getHttpServer()),
     /** A signed-in client: `const hr = await t.as(user); await hr.get('/api/app/...')` */

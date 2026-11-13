@@ -8,6 +8,7 @@ import { Clock } from './clock';
 import { DirectoryService } from './directory.service';
 import { ENV, envProvider } from './env';
 import { EventRegistry, Outbox } from './events';
+import { Mailer } from './mailer';
 import { PrismaService } from './prisma.service';
 import { ProblemFilter } from './problem';
 import { RedisService } from './redis.service';
@@ -50,6 +51,7 @@ const REQUEST_ID = /^[\w-]{8,64}$/;
     AccessService,
     DirectoryService,
     SessionMiddleware,
+    Mailer,
     PrismaService,
     RedisService,
     Outbox,
@@ -63,6 +65,7 @@ const REQUEST_ID = /^[\w-]{8,64}$/;
     AccessService,
     DirectoryService,
     SessionMiddleware,
+    Mailer,
     PrismaService,
     RedisService,
     Outbox,

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Day } from '@crewledger/dates';
+import { toDate, type Day } from '@crewledger/dates';
 import type { AssignedRole, Db, Prisma } from '@crewledger/db';
 import { describingDay, employedOn } from './history';
 
@@ -127,6 +127,45 @@ export class DirectoryService {
   async usableAmong(db: Db, companyId: string, userIds: string[], day: Day): Promise<Set<string>> {
     const people = await this.usable(db, companyId, day, { id: { in: userIds } });
     return new Set(people.map(({ userId }) => userId));
+  }
+
+  /**
+   * The account of an employee, whatever its state, or null when they have none. For telling
+   * someone about their own things, also before their first day.
+   */
+  async ownAccountOf(db: Db, companyId: string, employeeId: string): Promise<string | null> {
+    const row = await db.user.findUnique({
+      where: { companyId_employeeId: { companyId, employeeId } },
+      select: { id: true },
+    });
+    return row?.id ?? null;
+  }
+
+  /**
+   * The email addresses of the accounts that can still be used, by account ID. Unlike the others
+   * here, this includes people who have yet to start, because their account works from the
+   * beginning. It leaves out everyone in a company that is suspended.
+   */
+  async addressesOf(
+    db: Db,
+    companyId: string,
+    userIds: string[],
+    day: Day,
+  ): Promise<Map<string, string>> {
+    const hasNotLeft: Prisma.EmployeeWhereInput = {
+      OR: [{ endDate: null }, { endDate: { gt: toDate(day) } }],
+    };
+    const rows = await db.user.findMany({
+      where: {
+        companyId,
+        id: { in: userIds },
+        disabledAt: null,
+        company: { status: 'active' },
+        OR: [{ employeeId: null }, { employee: hasNotLeft }],
+      },
+      select: { id: true, email: true },
+    });
+    return new Map(rows.map(({ id, email }) => [id, email]));
   }
 
   /** Accounts by ID with their names, whether or not they can still be used. */

@@ -6,6 +6,7 @@ import { IdentityModule } from './modules/identity';
 import { IntegrationsModule } from './modules/integrations';
 import { LeaveModule } from './modules/leave';
 import { LifecycleModule } from './modules/lifecycle';
+import { NotificationsModule } from './modules/notifications';
 import { OrgModule } from './modules/org';
 import { PayrollModule } from './modules/payroll';
 import { PeopleModule } from './modules/people';
@@ -21,6 +22,7 @@ import { TimeModule } from './modules/time';
     IntegrationsModule,
     LeaveModule,
     LifecycleModule,
+    NotificationsModule,
     OrgModule,
     PayrollModule,
     PeopleModule,

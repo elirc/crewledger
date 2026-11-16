@@ -28,7 +28,8 @@ reads `users`, `user_roles` and `employees`, and `companies` for the current day
 never writes any of them.
 
 `AccessService` answers for the person who is signed in. `DirectoryService` answers about
-others, such as who the managers above an employee are, and gives out IDs and names only.
+others, such as who the managers above an employee are. It gives out IDs and names, and the
+address that an email to someone goes to.
 
 Companies has an exception that is meant to go away. Opening a company creates its first
 administrator, and suspending one ends its sessions, in the same transaction as the change to
@@ -84,13 +85,22 @@ flowchart BT
   reporting --> payroll
   reporting --> people
   integrations -. events .-> payroll
-  notifications -. events .-> approvals
+  notifications --> companies
+  notifications --> people
+  notifications --> approvals
+  notifications -. events .-> identity
+  notifications -. events .-> payroll
 ```
 
 `people` starts an approval chain for a pay change by calling `approvals`. The arrow never
 points back: `approvals` finds managers through platform code, does not know what it is
 approving, and announces the outcome as `approval.completed`. From `companies` it needs the
 time zone and the public holidays, to count working hours.
+
+Nothing calls `notifications`. Publish an event, and tell its owner who may know about it. When
+the text of an email must not be kept, such as a link to set a password, do not send it that way.
+Give the event a consumer in your own module, with a queue of its own, make the link there and
+hand it to `Mailer`, which is platform code.
 
 ## Domain events
 
@@ -111,8 +121,9 @@ Payloads carry IDs, never copies of records, and **never an amount**.
 | `approval.completed` | approvals | people, time, leave, payroll, notifications |
 | `document.removed` | lifecycle | lifecycle, to delete the file |
 | `timesheet.approved` | time | payroll |
-| `leave.approved`, `leave.cancelled` | leave | payroll, notifications |
+| `leave.approved`, `leave.cancelled` | leave | payroll |
 | `enrolment.changed` | benefits | payroll |
+| `notification.created` | notifications | notifications, to send the email |
 | `payroll.run_finalised` | payroll | integrations, notifications, reporting |
 
 ## Shared words

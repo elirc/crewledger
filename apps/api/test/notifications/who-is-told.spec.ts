@@ -223,7 +223,7 @@ describe('who is told', () => {
       // They can both open it. A colleague cannot, so telling Petra would have been wrong.
       await f.hana.client.get(`/api/app/employees/${id}`).expect(200);
       await f.sol.client.get(`/api/app/employees/${id}`).expect(200);
-      await f.petra.client.get(`/api/app/employees/${id}`).expect(404);
+      await f.petra.client.get(`/api/app/employees/${id}`).expect(403);
       expect(t.emails).toHaveLength(2);
       expect(JSON.stringify(t.emails)).not.toContain('3141500');
     });

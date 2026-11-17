@@ -54,6 +54,7 @@ export class Mailer {
       // message. The worker would write that to the log and to Redis.
       const { code, responseCode } = error as { code?: unknown; responseCode?: unknown };
       const reason = [code, responseCode].filter(Boolean).join(' ');
+      // eslint-disable-next-line preserve-caught-error -- the original is what must not get out
       throw new Error(`the mail server did not take email ${id}: ${reason || 'no reason given'}`);
     }
   }

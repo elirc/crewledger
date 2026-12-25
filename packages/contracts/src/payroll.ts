@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { daySchema, idSchema } from './common';
+import { daySchema, idSchema, pageQuerySchema } from './common';
 
 export const payFrequencySchema = z.enum(['monthly', 'fortnightly']);
 export type PayFrequency = z.infer<typeof payFrequencySchema>;
@@ -144,3 +144,52 @@ export const payDetailsOverviewSchema = z.object({
   maxPensionRateBps: z.number().int(),
 });
 export type PayDetailsOverview = z.infer<typeof payDetailsOverviewSchema>;
+
+/** How they follow each other is in docs/architecture.md. */
+export const payrollRunStatusSchema = z.enum([
+  'draft',
+  'calculating',
+  'calculation_failed',
+  'preview',
+  'approved',
+  'finalising',
+  'finalise_failed',
+  'finalised',
+  'cancelled',
+]);
+export type PayrollRunStatus = z.infer<typeof payrollRunStatusSchema>;
+
+/** The period says which schedule it is for. */
+export const createPayrollRunSchema = z.strictObject({ periodId: idSchema });
+export type CreatePayrollRun = z.infer<typeof createPayrollRunSchema>;
+
+export const payrollRunQuerySchema = z.strictObject({
+  ...pageQuerySchema.shape,
+  cursor: idSchema.optional(),
+});
+export type PayrollRunQuery = z.infer<typeof payrollRunQuerySchema>;
+
+export const payrollRunSummarySchema = z.object({
+  id: idSchema,
+  /** What people call it, such as PR-00012. The journal in the bookkeeping has it too. */
+  reference: z.string(),
+  kind: z.enum(['regular', 'correction']),
+  status: payrollRunStatusSchema,
+  schedule: z.object({ id: idSchema, name: z.string() }),
+  period: payPeriodSchema,
+  createdBy: z.object({ id: idSchema, name: z.string() }),
+  createdAt: z.string(),
+  currency: z.string(),
+  /** The sums of the payslips. Null as long as there is no preview. */
+  totals: z
+    .object({
+      calculatedAt: z.string(),
+      payslips: z.number().int(),
+      grossMinor: z.number().int(),
+      netMinor: z.number().int(),
+      /** Gross plus employer costs. */
+      costMinor: z.number().int(),
+    })
+    .nullable(),
+});
+export type PayrollRunSummary = z.infer<typeof payrollRunSummarySchema>;

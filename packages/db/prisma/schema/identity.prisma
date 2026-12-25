@@ -34,6 +34,7 @@ model User {
   documents           Document[]
   checklistTasks      ChecklistTask[]
   leaveEntries        LeaveEntry[]
+  payrollRuns         PayrollRun[]
 
   @@unique([companyId, id])
   @@unique([companyId, employeeId])

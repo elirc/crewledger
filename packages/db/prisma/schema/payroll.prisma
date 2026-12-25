@@ -36,7 +36,9 @@ model PayPeriod {
   endDate    DateTime @map("end_date") @db.Date
   payDate    DateTime @map("pay_date") @db.Date
 
-  schedule PaySchedule @relation(fields: [companyId, scheduleId], references: [companyId, id])
+  schedule PaySchedule    @relation(fields: [companyId, scheduleId], references: [companyId, id])
+  runs     PayrollRun[]
+  arrears  ArrearsEntry[]
 
   @@unique([companyId, id])
   @@unique([companyId, scheduleId, startDate])
@@ -91,4 +93,160 @@ model PayDetails {
 
   @@index([companyId, employeeId])
   @@map("pay_details")
+}
+
+enum PayrollRunKind {
+  regular
+  /// Pays or recovers the difference for a period that was paid before.
+  correction
+
+  @@map("payroll_run_kind")
+}
+
+/// How they follow each other is in docs/architecture.md.
+enum PayrollRunStatus {
+  draft
+  calculating
+  calculation_failed
+  preview
+  approved
+  finalising
+  finalise_failed
+  finalised
+  cancelled
+
+  @@map("payroll_run_status")
+}
+
+/// One calculation of pay for a period, and so for the schedule of that period. See ADR 5.
+model PayrollRun {
+  id        String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId String           @map("company_id") @db.Uuid
+  periodId  String           @map("period_id") @db.Uuid
+  kind      PayrollRunKind
+  status    PayrollRunStatus @default(draft)
+  /// Counts up in each company. With a prefix it is what people call the run, and what the
+  /// accounting export has as its `batch_ref`.
+  number    Int
+  createdBy String           @map("created_by") @db.Uuid
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  /// The last calculation, and the sums of its payslips. Null as long as there is no preview.
+  calculatedAt DateTime? @map("calculated_at") @db.Timestamptz(3)
+  payslipCount Int?      @map("payslip_count")
+  grossMinor   BigInt?   @map("gross_minor")
+  netMinor     BigInt?   @map("net_minor")
+  costMinor    BigInt?   @map("cost_minor")
+
+  period   PayPeriod         @relation(fields: [companyId, periodId], references: [companyId, id])
+  creator  User              @relation(fields: [companyId, createdBy], references: [companyId, id])
+  batches  PayrollRunBatch[]
+  payslips Payslip[]
+  arrears  ArrearsEntry[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@map("payroll_runs")
+}
+
+enum PayrollBatchStatus {
+  waiting
+  done
+  /// It was tried often enough. Someone has to look at it, and start it again.
+  failed
+
+  @@map("payroll_batch_status")
+}
+
+/// Some of the people in a run. Each batch is a job and a transaction, so that a run can go on
+/// where it stopped.
+model PayrollRunBatch {
+  id               String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId        String             @map("company_id") @db.Uuid
+  runId            String             @map("run_id") @db.Uuid
+  position         Int
+  /// Chosen when the calculation starts, so that a batch that is repeated has the same people.
+  employeeIds      String[]           @map("employee_ids") @db.Uuid
+  status           PayrollBatchStatus @default(waiting)
+  /// How often it went wrong since someone started it.
+  failures         Int                @default(0) @db.SmallInt
+  /// When its job was sent. Redis can lose one, so a batch that waits for long is sent again.
+  sentAt           DateTime           @map("sent_at") @db.Timestamptz(3)
+  finishedAt       DateTime?          @map("finished_at") @db.Timestamptz(3)
+  /// Whose pay could not be calculated, when the batch stopped at one person.
+  failedEmployeeId String?            @map("failed_employee_id") @db.Uuid
+
+  run            PayrollRun @relation(fields: [companyId, runId], references: [companyId, id])
+  failedEmployee Employee?  @relation(fields: [companyId, failedEmployeeId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([runId, position])
+  @@map("payroll_run_batches")
+}
+
+/// Something about a payslip that a person should look at before the run is approved.
+enum PayslipException {
+  /// Employed and on the schedule, and without a salary or hourly rate on some of these days.
+  no_pay
+  /// Nobody chose a levy category or pension rate, so the standard ones were used.
+  no_pay_details
+  no_bank_account
+  net_zero
+  /// Net pay is more than 30% away from the last payslip of this schedule.
+  large_change
+
+  @@map("payslip_exception")
+}
+
+/// The result of a run for one person. It can be calculated again until the run is approved, and
+/// never changes after that.
+model Payslip {
+  id              String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId       String             @map("company_id") @db.Uuid
+  runId           String             @map("run_id") @db.Uuid
+  employeeId      String             @map("employee_id") @db.Uuid
+  /// The same as in the period of the run.
+  periodStart     DateTime           @map("period_start") @db.Date
+  periodEnd       DateTime           @map("period_end") @db.Date
+  payDate         DateTime           @map("pay_date") @db.Date
+  grossMinor      Int                @map("gross_minor")
+  taxableMinor    Int                @map("taxable_minor")
+  netMinor        Int                @map("net_minor")
+  /// Gross plus employer costs.
+  costMinor       Int                @map("cost_minor")
+  /// What the person owed before this payslip, and what they owe after it.
+  arrearsInMinor  Int                @map("arrears_in_minor")
+  arrearsOutMinor Int                @map("arrears_out_minor")
+  /// In the order of the payroll specification, as payslipLineSchema in packages/contracts.
+  lines           Json
+  exceptions      PayslipException[]
+
+  run      PayrollRun @relation(fields: [companyId, runId], references: [companyId, id])
+  employee Employee   @relation(fields: [companyId, employeeId], references: [companyId, id])
+
+  @@unique([runId, employeeId])
+  @@map("payslips")
+}
+
+/// What people owe because a payslip was not enough for their deductions. Entries are never
+/// changed. What someone owes is the sum, for one period or for all of them.
+model ArrearsEntry {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  employeeId  String   @map("employee_id") @db.Uuid
+  /// The period that the debt comes from, also when a run for a later one collects it.
+  periodId    String   @map("period_id") @db.Uuid
+  /// The run that added the amount, collected it or wrote it off.
+  runId       String   @map("run_id") @db.Uuid
+  /// Above zero when the person owes more after it.
+  amountMinor Int      @map("amount_minor")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee   @relation(fields: [companyId, employeeId], references: [companyId, id])
+  period   PayPeriod  @relation(fields: [companyId, periodId], references: [companyId, id])
+  run      PayrollRun @relation(fields: [companyId, runId], references: [companyId, id])
+
+  /// A batch that is finalised twice adds nothing the second time.
+  @@unique([runId, employeeId, periodId])
+  @@index([companyId, employeeId])
+  @@map("arrears")
 }

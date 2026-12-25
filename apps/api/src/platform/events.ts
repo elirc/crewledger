@@ -53,6 +53,9 @@ export interface DomainEvents {
   'leave.cancelled': { requestId: string; employeeId: string; from: Day; to: Day };
   /** The hours on these days can be paid from now on. */
   'timesheet.approved': { timesheetId: string; employeeId: string; from: Day; to: Day };
+  /** An email has to go out for it. The consumer looks up what it says. */
+  'notification.created': { notificationId: string };
+  'payroll.run_finalised': { runId: string };
   /** Also when an HR partner gets more departments, because that shows them more salaries. */
   'user.role_granted': {
     userId: string;

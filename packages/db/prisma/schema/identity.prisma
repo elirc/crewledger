@@ -34,6 +34,8 @@ model User {
   documents           Document[]
   checklistTasks      ChecklistTask[]
   leaveEntries        LeaveEntry[]
+  notifications       Notification[]
+  notificationChoices NotificationPreference[]
 
   @@unique([companyId, id])
   @@unique([companyId, employeeId])

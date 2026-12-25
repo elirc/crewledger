@@ -196,7 +196,8 @@ A company admin sees nobody's pay, and also manages things that could open it. S
 - **Levy category.** A payroll admin cannot change their own pay details, except for the pension
   rate that everyone chooses for themselves. Someone else with the permission has to do it.
 - **Bank accounts.** A payroll admin can change anyone's. Every change is in the audit log and is
-  announced, without the number, so that the person can be told.
+  announced, without the number, so that the person can be told, see
+  [notifications](#notifications).
 - **Audit log.** It records that pay changed and who changed it, never the amount. The same goes
   for pay details and bank accounts: it has the names of the fields and not what is in them.
 
@@ -264,3 +265,31 @@ An approver who is done sees only their own, because a comment may say something
 Reading an approval policy needs `approval_policy.update` too. A company admin decides who
 approves, so they can give themselves a step in pay changes and see the amounts in the ones
 that wait for them. Every change to a policy is in the audit log.
+
+## Notifications
+
+A notification stays with someone after they lose the right to look the thing up, and nobody can
+take an email back. So being told is a kind of access too. These are the only things that we tell
+people about:
+
+| What happened | Who is told | What they read |
+| --- | --- | --- |
+| A request waits for a decision | Whoever can decide on it at that moment: the person it was given to, and everyone who stands in for them. Not when it is their own request, or when they agreed to an earlier step | The summary of the request. For a pay change only that there is one |
+| A request is approved or rejected | Whoever made it | The same summary, and what came out. Not the comment |
+| Someone is hired | The manager they are going to have, and the HR partners of their department | The name and the first day |
+| A payroll run is finalised | The payroll admins | That it is |
+| Someone becomes an HR partner or a payroll admin, or an HR partner gets another department | The payroll admins. They can turn off the email, but not the notification in the app | Who gave what to whom |
+| Someone's bank account is changed | That person, whoever changed it, also when it was them. Nobody can turn this off, in the app or by email, because it is how people notice a theft | When it was changed, and to tell payroll and HR at once if it was not them |
+
+- **What we never write.** An amount, a reason for leave or for leaving, the kind of leave, a
+  comment, whose pay is about to change, or a bank account number, not even the end of it.
+- **What nobody is told about.** That someone is going to leave, or stays after all, because HR has
+  to talk to people first. The checklist for it is in the app, for those who may see it. We do
+  not tell someone that their own pay changes either.
+- **People who have left** are not told anything any more, and see none of the old ones. Neither
+  is anyone without an account. So nobody hears it when a payroll admin changes the bank account
+  for the last pay of someone who has left. It is in the audit log only.
+- **A link that lets someone in**, for example to set a password, never goes into a notification,
+  an event or a log. See [who depends on whom](domain-map.md#who-depends-on-whom).
+
+If you want to tell people about something else, add it to the table first.

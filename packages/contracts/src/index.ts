@@ -5,6 +5,7 @@ export * from './companies';
 export * from './identity';
 export * from './leave';
 export * from './lifecycle';
+export * from './notifications';
 export * from './org';
 export * from './payroll';
 export * from './people';

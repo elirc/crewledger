@@ -7,6 +7,7 @@ import type {
   ApprovalSubjectType,
   DecideApproval,
 } from '@crewledger/contracts';
+import type { Day } from '@crewledger/dates';
 import type { ApprovalRequest, Db, Prisma } from '@crewledger/db';
 import type { UserActor } from '../../platform/actor';
 import { Clock } from '../../platform/clock';
@@ -19,7 +20,7 @@ import { approversOf } from './assignee-finder';
 import { DelegationsService } from './delegations.service';
 import { isOwn, notOwnedBy } from './own-request';
 import { StepsService } from './steps.service';
-import { closedTo } from './subjects';
+import { closedTo, rulesFor } from './subjects';
 
 export interface NewApproval {
   subjectType: ApprovalSubjectType;
@@ -35,6 +36,15 @@ export interface NewApproval {
   link: string;
   /** For the conditions in a policy. They are looked at once and not stored. */
   facts?: ApprovalFacts;
+}
+
+/** A step that waits for a decision, for telling people about it. */
+export interface WaitingStep {
+  subjectType: ApprovalSubjectType;
+  summary: string;
+  assigneeId: string;
+  /** Everyone who can decide on it. `inPlaceOf` is the name of the assignee, for a stand-in. */
+  deciders: { userId: string; inPlaceOf: string | null }[];
 }
 
 const withSteps = {
@@ -172,6 +182,67 @@ export class ApprovalsService {
       AND: [await this.waitingFor(db, actor), { request: { subjectType, subjectId } }],
     };
     return (await db.approvalStep.count({ where })) > 0;
+  }
+
+  /**
+   * The people who can decide on a step right now. Null when it does not wait any more. Does not
+   * check who is asking, so do not show it to anyone but them.
+   */
+  async whoDecides(companyId: string, stepId: string, today: Day): Promise<WaitingStep | null> {
+    const db = this.prisma.client;
+    const step = await db.approvalStep.findFirst({
+      where: { companyId, id: stepId, status: 'waiting' },
+      include: { request: true },
+    });
+    if (!step?.assigneeId) return null;
+    const { request, assigneeId } = step;
+    const subjectType = request.subjectType as ApprovalSubjectType;
+
+    const delegates = await this.delegations.delegatesOf(
+      db,
+      companyId,
+      assigneeId,
+      subjectType,
+      today,
+    );
+    const candidates = [...new Set([assigneeId, ...delegates])];
+    const accounts = await this.directory.accounts(db, companyId, candidates);
+    const usable = await this.directory.usableAmong(db, companyId, candidates, today);
+    const approvers = await approversOf(db, request);
+    // The second approval of a payroll run needs the role, also from someone who stands in.
+    const { required } = rulesFor(subjectType);
+    const holders =
+      required?.kind === step.kind &&
+      (await this.directory.holdersOf(db, companyId, required.kind, today));
+
+    const deciders = candidates.filter(
+      (userId) =>
+        // Someone who has left has nothing left to give.
+        usable.has(assigneeId) &&
+        usable.has(userId) &&
+        !isOwn(request, accounts.get(userId)!) &&
+        !approvers.has(userId) &&
+        (!holders || holders.some((holder) => holder.userId === userId)),
+    );
+    const assignee = accounts.get(assigneeId)!.name;
+    return {
+      subjectType,
+      summary: request.summary,
+      assigneeId,
+      deciders: deciders.map((userId) => ({
+        userId,
+        inPlaceOf: userId === assigneeId ? null : assignee,
+      })),
+    };
+  }
+
+  /** What a request is about, in the words of the module that started it. */
+  async summaryOf(companyId: string, requestId: string): Promise<string> {
+    const { summary } = await this.prisma.client.approvalRequest.findUniqueOrThrow({
+      where: { companyId_id: { companyId, id: requestId } },
+      select: { summary: true },
+    });
+    return summary;
   }
 
   /** What waits comes in the order it was sent, and everything else with the newest first. */

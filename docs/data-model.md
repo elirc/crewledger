@@ -295,6 +295,21 @@ sure that a contract always has it.
 Someone can remove a document that was filed under the wrong person. The row is deleted, and
 `document.removed` tells the worker to delete the file after that. What stays is the audit entry.
 
+### Notifications
+
+`notifications` has one row for each person and event, and a unique index on the two, because an
+event can be delivered more than once. `in_app` and `by_email` are what the person had chosen at
+that moment. When they chose neither, there is no row. `event_id` is not a foreign key, because
+old events are going to be deleted.
+
+The row is also what the email is made from, so the event for it, `notification.created`, has only
+its ID. `emailed_at` is written after sending. If the worker stops between the two, the same email
+goes out again, with the same `Message-ID`.
+
+`notification_preferences` has a row only for a kind that someone has made a choice about. Without
+one it is both ways. Checks in the database keep `role_granted` on in the app and
+`bank_account_changed` on both ways, see [notifications](permissions.md#notifications).
+
 ### Audit log
 
 `audit_log` is written by `AuditService` only, in the transaction of the change. Company admins
@@ -312,6 +327,7 @@ name of an uploaded file never belong in there. Write the ID or the name of the 
 | Overdue steps | `approval_steps (due_at) where status = 'waiting' and due_at is not null` |
 | A company's audit log | `audit_log (company_id, created_at desc)` |
 | Unsent events | `outbox_events (id) where published_at is null` |
+| How many notifications I have not read | `notifications (company_id, user_id) where read_at is null and in_app` |
 
 ## Expected size
 

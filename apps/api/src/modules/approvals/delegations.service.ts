@@ -57,6 +57,28 @@ export class DelegationsService {
       .map(({ delegatorId, subjectType }) => ({ userId: delegatorId, subjectType }));
   }
 
+  /** The other way round: who may decide in the place of someone today. */
+  async delegatesOf(
+    db: Db,
+    companyId: string,
+    delegatorId: string,
+    subjectType: string,
+    today: Day,
+  ): Promise<string[]> {
+    const rows = await db.approvalDelegation.findMany({
+      where: {
+        companyId,
+        delegatorId,
+        revokedAt: null,
+        effectiveFrom: { lte: toDate(today) },
+        effectiveTo: { gt: toDate(today) },
+        OR: [{ subjectType: null }, { subjectType }],
+      },
+      select: { delegateId: true },
+    });
+    return rows.map(({ delegateId }) => delegateId);
+  }
+
   /** What the reader gave and received, as long as it is not over. */
   async list({ companyId, userId, today }: UserActor): Promise<ApprovalDelegationDetails[]> {
     const rows = await this.prisma.client.approvalDelegation.findMany({

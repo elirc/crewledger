@@ -15,7 +15,7 @@ describe('the main navigation', () => {
   it('shows what someone may use', async () => {
     mockApi({ 'GET /api/app/me': meAs('employee') });
     renderRoute('/');
-    expect(await links()).toEqual(['Home', 'People', 'Org chart', 'Approvals']);
+    expect(await links()).toEqual(['Home', 'People', 'Org chart', 'Approvals', 'Checklists']);
   });
 
   it('has no pages about people for a system administrator', async () => {

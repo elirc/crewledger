@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Outlet, useOutletContext, useParams } from 'react-router';
 import { api, ApiError } from '../shared/api';
 import { NotFound } from '../shared/errors';
-import { useMe } from '../shared/me';
+import { can, useMe } from '../shared/me';
 import { ErrorMessage, Loading, PageHeader, Tabs } from '../shared/ui';
 import { EndEmployment } from './EndEmployment';
 import { asOfQuery } from './queries';
@@ -37,8 +37,11 @@ export function ProfileLayout() {
 }
 
 function Person({ person }: { person: EmployeeProfile }) {
-  const { today } = useMe();
-  const now = useQuery(asOfQuery(person.id, today ?? ''));
+  const me = useMe();
+  const now = useQuery(asOfQuery(person.id, me.today ?? ''));
+  // For somebody else, it takes the same as changing their contact details: HR for the
+  // departments they look after, and company admins.
+  const seesDocuments = person.isSelf ? can(me, 'document.read') : person.canUpdateContact;
   const base = `/people/${person.id}`;
   const tabs = [
     { to: base, label: 'Profile' },
@@ -47,6 +50,7 @@ function Person({ person }: { person: EmployeeProfile }) {
   ];
   // The API leaves pay out for people who may not see it. It is null for someone who has none.
   if (now.data?.compensation !== undefined) tabs.push({ to: `${base}/pay`, label: 'Pay' });
+  if (seesDocuments) tabs.push({ to: `${base}/documents`, label: 'Documents' });
   return (
     <>
       <PageHeader

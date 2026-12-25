@@ -1,6 +1,15 @@
-import { dayAfter, formatDay, formatMoment, isWholeDay, lastDay, withDaysWritten } from './dates';
+import {
+  dayAfter,
+  formatDay,
+  formatMoment,
+  isWholeDay,
+  lastDay,
+  startOfDay,
+  withDaysWritten,
+} from './dates';
 import { formatHours, hoursToType, parseHours } from './hours';
 import { formatMoney, parseMoney } from './money';
+import { formatSize } from './size';
 
 describe('days', () => {
   it('are written with the name of the month, and stay the same day everywhere', () => {
@@ -35,6 +44,21 @@ describe('moments', () => {
     // The clocks went back the day before.
     expect(formatMoment('2026-11-02T15:15:00.000Z', 'America/Chicago')).toBe('2 Nov 2026, 09:15');
   });
+
+  it.each([
+    ['2026-10-14', 'America/Chicago', '2026-10-14T05:00:00.000Z'],
+    ['2026-10-14', 'UTC', '2026-10-14T00:00:00.000Z'],
+    ['2026-10-14', 'Asia/Kolkata', '2026-10-13T18:30:00.000Z'],
+    // The days on which the clocks change, and the ones after.
+    ['2026-11-01', 'America/Chicago', '2026-11-01T05:00:00.000Z'],
+    ['2026-11-02', 'America/Chicago', '2026-11-02T06:00:00.000Z'],
+    ['2026-03-08', 'America/Chicago', '2026-03-08T06:00:00.000Z'],
+    ['2026-03-09', 'America/Chicago', '2026-03-09T05:00:00.000Z'],
+    // Here midnight in UTC is already after the change.
+    ['2026-10-04', 'Australia/Sydney', '2026-10-03T14:00:00.000Z'],
+  ])('begin %s in %s at %s', (day, timeZone, moment) => {
+    expect(startOfDay(day, timeZone)).toBe(moment);
+  });
 });
 
 describe('amounts', () => {
@@ -56,6 +80,14 @@ describe('amounts', () => {
     'are not guessed from %j',
     (text) => expect(parseMoney(text)).toBeNull(),
   );
+});
+
+describe('sizes of files', () => {
+  it('are rounded up, so that a small file is not empty', () => {
+    expect(formatSize(12)).toBe('1 KB');
+    expect(formatSize(184_320)).toBe('185 KB');
+    expect(formatSize(2_340_000)).toBe('2.4 MB');
+  });
 });
 
 describe('hours', () => {

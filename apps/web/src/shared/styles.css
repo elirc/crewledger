@@ -842,6 +842,11 @@ html:has(dialog[open]) {
   font-variant-numeric: tabular-nums;
 }
 
+/* Its text stands where the text of a cell without a button would. */
+.table td > .button--quiet {
+  margin: calc(-0.5rem - 1px);
+}
+
 @media (max-width: 40rem) {
   .table,
   .table tbody,
@@ -939,6 +944,66 @@ html:has(dialog[open]) {
   margin: 0;
 }
 
+.tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.tasks li {
+  padding: 0.75rem 1rem;
+}
+
+.tasks li + li {
+  border-top: 1px solid var(--line);
+}
+
+.tasks label {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.tasks input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--accent);
+}
+
+/* Below the title, and not below the box. */
+.tasks__about {
+  margin: 0;
+  padding-inline-start: 1.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.raw {
+  font-size: 0.875rem;
+}
+
+.raw summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.raw pre {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.active-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
 .pager {
   display: flex;
   flex-wrap: wrap;
@@ -947,9 +1012,10 @@ html:has(dialog[open]) {
 
 .tabs {
   display: flex;
-  gap: 1.5rem;
+  /* In a second row they are all there. Scrolling sideways hid the one that is open. */
+  flex-wrap: wrap;
+  column-gap: 1.5rem;
   margin-bottom: 1.5rem;
-  overflow-x: auto;
   border-bottom: 1px solid var(--line);
 }
 
@@ -969,11 +1035,6 @@ html:has(dialog[open]) {
 .tabs a[aria-current] {
   border-bottom-color: var(--accent);
   color: var(--ink);
-}
-
-/* The row scrolls when it is too narrow, and would cut off a line around a tab. */
-.tabs a:focus-visible {
-  outline-offset: -3px;
 }
 
 .facts {

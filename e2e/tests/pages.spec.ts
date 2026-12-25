@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { accounts, signedInAs, signIn } from './accounts';
 import { askForLeave, mondayIn } from './leave';
+import { addContract, hireWren, openWrensChecklist } from './people';
 
 interface View {
   name: string;
@@ -41,6 +42,7 @@ const views: Record<string, View[]> = {
       },
     },
     { name: 'approvals-nothing', path: '/approvals', heading: 'Nothing waits for you' },
+    { name: 'checklists-nothing', path: '/checklists', heading: 'You have no checklist' },
     { name: 'no-access', path: '/settings/users', heading: 'You do not have access to this page' },
     { name: 'not-found', path: '/nowhere', heading: 'We could not find that page' },
   ],
@@ -197,6 +199,36 @@ for (const width of [1280, 360]) {
       await page.getByRole('dialog').getByRole('button', { name: 'End employment' }).click();
       await expect(page.getByRole('link', { name: 'Petra Vance' })).toBeVisible();
       await look(page, 'profile-end-refused', width, false);
+    });
+
+    test('documents, checklists and the audit log fit', async ({ browser, page }) => {
+      test.slow();
+      await page.goto('/');
+      await signIn(page, accounts.hrPartner);
+      await expect(page.getByRole('heading', { name: /^Hello/ })).toBeVisible();
+      const profile = await addContract(page);
+      await page.goto(`${profile}/documents`);
+      await expect(page.getByRole('link', { name: 'contract.pdf' }).first()).toBeVisible();
+      await look(page, 'profile-documents', width);
+
+      await hireWren(page);
+      const checklist = await openWrensChecklist(page);
+      await checklist.getByRole('checkbox', { name: 'Create a laptop login' }).check();
+      await expect(checklist.getByText(/^Done by Sol Marchetti/)).toBeVisible();
+      await look(page, 'checklists-people', width);
+
+      const admin = await signedInAs(browser, accounts.companyAdmin);
+      await admin.setViewportSize({ width, height: 800 });
+      await admin.goto(`${profile}/documents`);
+      await expect(admin.getByText(/^You cannot see what Petra earns/)).toBeVisible();
+      await look(admin, 'profile-documents-admin', width);
+      await admin.goto('/settings/audit');
+      await expect(admin.getByText('Title: Create a laptop login').first()).toBeVisible();
+      await look(admin, 'audit', width);
+      await admin.getByRole('button', { name: 'Only show what Sol Marchetti did' }).first().click();
+      await admin.getByText('As it was recorded').first().click();
+      await expect(admin.getByText('Only what Sol Marchetti did')).toBeVisible();
+      await look(admin, 'audit-one-person', width, false);
     });
 
     test('approvals fit, also with the dialogs open', async ({ browser, page }) => {

@@ -38,6 +38,12 @@ export const navigation: NavigationItem[] = [
     Count: WaitingCount,
   },
   {
+    to: '/checklists',
+    label: 'Checklists',
+    about: 'What there is to do around a first or a last day.',
+    permission: 'checklist.read',
+  },
+  {
     to: '/settings/company',
     label: 'Company',
     about: 'Its name, time zone and public holidays.',
@@ -56,6 +62,13 @@ export const navigation: NavigationItem[] = [
     label: 'Departments',
     about: 'How the company is organised, and which positions there are.',
     permission: 'org.update',
+    section: 'Settings',
+  },
+  {
+    to: '/settings/audit',
+    label: 'Audit log',
+    about: 'Who changed what, and when.',
+    permission: 'audit.read',
     section: 'Settings',
   },
 ];

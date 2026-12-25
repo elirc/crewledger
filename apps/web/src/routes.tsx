@@ -8,6 +8,8 @@ import { BoxPage } from './approvals/BoxPage';
 import { StandInsPage } from './approvals/StandInsPage';
 import { HomePage } from './home/HomePage';
 import { SignInPage } from './identity/SignInPage';
+import { ChecklistsLayout, ChecklistsPage } from './lifecycle/ChecklistsPage';
+import { DocumentsPage } from './lifecycle/DocumentsPage';
 import { OrgChartPage } from './org/OrgChartPage';
 import { DirectoryPage } from './people/DirectoryPage';
 import { HirePage } from './people/HirePage';
@@ -16,6 +18,7 @@ import { ManagerPage } from './people/ManagerPage';
 import { PayPage } from './people/PayPage';
 import { ProfileLayout } from './people/ProfileLayout';
 import { ProfilePage } from './people/ProfilePage';
+import { AuditPage } from './settings/AuditPage';
 import { CompanyPage } from './settings/CompanyPage';
 import { DepartmentsPage } from './settings/DepartmentsPage';
 import { PositionsPage } from './settings/PositionsPage';
@@ -66,6 +69,19 @@ export const routes: RouteObject[] = [
           { path: 'job', element: <JobPage /> },
           { path: 'manager', element: <ManagerPage /> },
           { path: 'pay', element: <PayPage /> },
+          { path: 'documents', element: <DocumentsPage /> },
+        ],
+      },
+      {
+        path: 'checklists',
+        element: (
+          <Allowed page="/checklists">
+            <ChecklistsLayout />
+          </Allowed>
+        ),
+        children: [
+          { index: true, element: <ChecklistsPage key="mine" box="mine" /> },
+          { path: 'people', element: <ChecklistsPage key="people" box="people" /> },
         ],
       },
       {
@@ -95,6 +111,14 @@ export const routes: RouteObject[] = [
           { index: true, element: <DepartmentsPage /> },
           { path: 'positions', element: <PositionsPage /> },
         ],
+      },
+      {
+        path: 'settings/audit',
+        element: (
+          <Allowed page="/settings/audit">
+            <AuditPage />
+          </Allowed>
+        ),
       },
       { path: '*', element: <NotFound /> },
     ],
